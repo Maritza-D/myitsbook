@@ -148,9 +148,8 @@ class _AppShellState extends State<AppShell> {
               const SizedBox(height: 6),
               Text(
                 'Pilih jenis penawaran untuk buku yang akan Anda publikasikan.',
-                style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
-                  color: semantic.textMuted,
-                ),
+                style: Theme.of(ctx).textTheme.bodyMedium
+                    ?.copyWith(color: semantic.textMuted),
               ),
               const SizedBox(height: 18),
               _PublishOptionCard(
@@ -169,7 +168,8 @@ class _AppShellState extends State<AppShell> {
                 iconBg: semantic.donationContainer,
                 iconColor: semantic.donation,
                 title: 'Donasi Buku (Gratis)',
-                subtitle: 'Bagikan buku secara gratis untuk sivitas akademika ITS',
+                subtitle:
+                    'Bagikan buku secara gratis untuk sivitas akademika ITS',
                 borderColor: semantic.border,
                 surfaceColor: scheme.surface,
                 onTap: () => Navigator.of(ctx).pop(ListingType.donasi),
@@ -185,80 +185,79 @@ class _AppShellState extends State<AppShell> {
   }
 
   Widget _buildActiveScreen() {
-  switch (_index) {
-    case 0:
-      return KeyedSubtree(
-        key: const ValueKey('tab-home'),
-        child: HomeScreen(
-          repository: widget.repository,
-          profile: widget.profile,
-          refreshTick: _refreshTick,
-          wishlistIds: _wishlistIds,
-          unreadNotifCount: _unreadNotifCount,
-          onToggleWishlist: _toggleWishlist,
-          onSearchSubmit: (q) => _openCatalog(query: q),
-          onCategoryTap: (cat) => _openCatalog(category: cat),
-          onFilterApplied: (f) => _openCatalog(filter: f),
-          onDonateNowTap: () => _openBookForm(ListingType.donasi),
-          onDataMutated: () => setState(() => _refreshTick++),
-        ),
-      );
+    switch (_index) {
+      case 0:
+        return KeyedSubtree(
+          key: const ValueKey('tab-home'),
+          child: HomeScreen(
+            repository: widget.repository,
+            profile: widget.profile,
+            refreshTick: _refreshTick,
+            wishlistIds: _wishlistIds,
+            unreadNotifCount: _unreadNotifCount,
+            onToggleWishlist: _toggleWishlist,
+            onSearchSubmit: (q) => _openCatalog(query: q),
+            onCategoryTap: (cat) => _openCatalog(category: cat),
+            onFilterApplied: (f) => _openCatalog(filter: f),
+            onDonateNowTap: () => _openBookForm(ListingType.donasi),
+            onDataMutated: () => setState(() => _refreshTick++),
+          ),
+        );
 
-    case 1:
-      return KeyedSubtree(
-        key: const ValueKey('tab-catalog'),
-        child: CatalogScreen(
-          repository: widget.repository,
-          profile: widget.profile,
-          refreshTick: _refreshTick,
-          initialQuery: _catalogInitialQuery,
-          initialCategory: _catalogInitialCategory,
-          initialFilter: _catalogInitialFilter,
-          wishlistIds: _wishlistIds,
-          onToggleWishlist: _toggleWishlist,
-          onDataMutated: () => setState(() => _refreshTick++),
-        ),
-      );
+      case 1:
+        return KeyedSubtree(
+          key: const ValueKey('tab-catalog'),
+          child: CatalogScreen(
+            repository: widget.repository,
+            profile: widget.profile,
+            refreshTick: _refreshTick,
+            initialQuery: _catalogInitialQuery,
+            initialCategory: _catalogInitialCategory,
+            initialFilter: _catalogInitialFilter,
+            wishlistIds: _wishlistIds,
+            onToggleWishlist: _toggleWishlist,
+            onDataMutated: () => setState(() => _refreshTick++),
+          ),
+        );
 
-    case 2:
-      return KeyedSubtree(
-        key: const ValueKey('tab-chat'),
-        child: ConversationsScreen(
-          repository: widget.repository,
-          profile: widget.profile,
-          onDataMutated: () => setState(() => _refreshTick++),
-        ),
-      );
+      case 2:
+        return KeyedSubtree(
+          key: const ValueKey('tab-chat'),
+          child: ConversationsScreen(
+            repository: widget.repository,
+            profile: widget.profile,
+            onDataMutated: () => setState(() => _refreshTick++),
+          ),
+        );
 
-    case 3:
-      return KeyedSubtree(
-        key: const ValueKey('tab-history'),
-        child: RiwayatScreen(
-          repository: widget.repository,
-        ),
-      );
+      case 3:
+        return KeyedSubtree(
+          key: const ValueKey('tab-history'),
+          child: RiwayatScreen(repository: widget.repository),
+        );
 
-    default:
-      return KeyedSubtree(
-        key: const ValueKey('tab-profile'),
-        child: ProfileScreen(
-          repository: widget.repository,
-          profile: widget.profile,
-          wishlistIds: _wishlistIds,
-          onToggleWishlist: _toggleWishlist,
-          onProfileUpdated: widget.onProfileUpdated,
-          onLogout: widget.onLogout,
-          themeMode: widget.themeMode,
-          onThemeModeChanged: widget.onThemeModeChanged,
-          onDataMutated: () => setState(() => _refreshTick++),
-        ),
-      );
+      default:
+        return KeyedSubtree(
+          key: const ValueKey('tab-profile'),
+          child: ProfileScreen(
+            repository: widget.repository,
+            profile: widget.profile,
+            wishlistIds: _wishlistIds,
+            onToggleWishlist: _toggleWishlist,
+            onProfileUpdated: widget.onProfileUpdated,
+            onLogout: widget.onLogout,
+            themeMode: widget.themeMode,
+            onThemeModeChanged: widget.onThemeModeChanged,
+            onDataMutated: () => setState(() => _refreshTick++),
+          ),
+        );
+    }
   }
-}
 
   int get _navBarSelectedIndex {
     if (_index <= 1) return _index;
-      return _index + 1;
+    if (_index == 2) return 3;
+    return 4;
   }
 
   void _onNavSelected(int navPos) {
@@ -266,13 +265,18 @@ class _AppShellState extends State<AppShell> {
       _showPublishChooser();
       return;
     }
+
     HapticFeedback.selectionClick();
+
     setState(() {
       if (navPos < 2) {
         _index = navPos;
+      } else if (navPos == 3) {
+        _index = 2;
       } else {
-        _index = navPos - 1;
+        _index = 4;
       }
+
       if (_index != 1) {
         _catalogInitialQuery = null;
         _catalogInitialCategory = null;
@@ -389,9 +393,8 @@ class _FloatingMidnightDock extends StatelessWidget {
             ),
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFF07162E).withValues(
-                  alpha: isDark ? 0.45 : 0.10,
-                ),
+                color: const Color(0xFF07162E)
+                    .withValues(alpha: isDark ? 0.45 : 0.10),
                 blurRadius: 24,
                 offset: const Offset(0, 8),
               ),
@@ -617,9 +620,8 @@ class _PublishOptionCard extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       subtitle,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: semantic.textMuted,
-                      ),
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: semantic.textMuted),
                     ),
                   ],
                 ),
