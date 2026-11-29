@@ -112,6 +112,16 @@ abstract class AppRepository {
 
   Stream<List<ConversationSummary>> watchConversations();
   Future<ConversationSummary> getOrCreateConversation(BookItem book);
+
+  /// Ajukan pembelian / pengambilan donasi: status buku menjadi Dalam Proses,
+  /// pesan pengajuan terkirim, dan penjual menerima notifikasi 'pengajuan'.
+  Future<ConversationSummary> submitPurchaseRequest({
+    required BookItem book,
+    required String location,
+    String? note,
+    required String message,
+  });
+
   Stream<List<ChatMessage>> watchMessages(String conversationId);
   Future<void> sendMessage(String conversationId, String text);
   Future<void> markConversationRead(String conversationId);
@@ -646,6 +656,32 @@ class SupabaseRepository implements AppRepository {
           .select()
           .single();
     }
+    final hydrated = await _hydrateConversations([row]);
+    return hydrated.first;
+  }
+
+  @override
+  Future<ConversationSummary> submitPurchaseRequest({
+    required BookItem book,
+    required String location,
+    String? note,
+    required String message,
+  }) async {
+    final cleanNote = (note ?? '').trim();
+    final convId = await _client.rpc(
+      'submit_purchase_request',
+      params: {
+        'p_book_id': book.id,
+        'p_lokasi': location.trim(),
+        'p_catatan': cleanNote.isEmpty ? null : cleanNote,
+        'p_pesan': message,
+      },
+    );
+    final row = await _client
+        .from('conversations')
+        .select()
+        .eq('id', convId as String)
+        .single();
     final hydrated = await _hydrateConversations([row]);
     return hydrated.first;
   }
@@ -1332,6 +1368,33 @@ class DemoRepository implements AppRepository {
     return _buildConvList().firstWhere(
       (s) => s.bookId == book.id && s.buyerId == uid,
     );
+  }
+
+  @override
+  Future<ConversationSummary> submitPurchaseRequest({
+    required BookItem book,
+    required String location,
+    String? note,
+    required String message,
+  }) async {
+    final uid = _current?.id ?? 'demo-user';
+    final idx = _books.indexWhere((b) => b.id == book.id);
+    if (idx == -1) {
+      throw Exception('Buku tidak ditemukan atau sudah dihapus.');
+    }
+    if (_books[idx].sellerId == uid) {
+      throw Exception(
+        'Anda tidak dapat mengajukan pembelian atas buku sendiri.',
+      );
+    }
+    if (_books[idx].status != BookStatus.tersedia) {
+      throw Exception('Buku ini sudah tidak tersedia.');
+    }
+    final conv = await getOrCreateConversation(book);
+    await sendMessage(conv.id, message);
+    _books[idx] = _books[idx].copyWith(status: BookStatus.dalamProses);
+    _emit();
+    return _buildConvList().firstWhere((s) => s.id == conv.id);
   }
 
   @override

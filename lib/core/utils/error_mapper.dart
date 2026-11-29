@@ -34,6 +34,11 @@ String mapAppError(Object error) {
     return error.message;
   }
   if (error is PostgrestException) {
+    const pengajuanMarker = 'pengajuan_gagal:';
+    final markerIdx = error.message.indexOf(pengajuanMarker);
+    if (markerIdx != -1) {
+      return error.message.substring(markerIdx + pengajuanMarker.length).trim();
+    }
     if (error.message.contains('profiles_nrp_key')) {
       return 'NRP sudah terdaftar pada akun lain.';
     }

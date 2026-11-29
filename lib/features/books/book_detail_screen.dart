@@ -120,7 +120,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
   }
 
   /// Alur pembelian: pembeli mengisi usulan lokasi/catatan, lalu pengajuan
-  /// dikirim otomatis ke penjual sebagai pesan chat.
+  /// dikirim ke Supabase (status Dalam Proses + notifikasi ke penjual).
   Future<void> _buyBook() async {
     final book = _book;
     if (book == null || !book.isAvailable) return;
@@ -129,11 +129,14 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
     HapticFeedback.selectionClick();
     setState(() => _openingChat = true);
     try {
-      final conv = await widget.repository.getOrCreateConversation(book);
-      await widget.repository.sendMessage(
-        conv.id,
-        buildPurchaseRequestMessage(book, request),
+      final conv = await widget.repository.submitPurchaseRequest(
+        book: book,
+        location: request.location,
+        note: request.note,
+        message: buildPurchaseRequestMessage(book, request),
       );
+      widget.onBookChanged();
+      await _load();
       if (!mounted) return;
       await Navigator.of(context).push<void>(
         MaterialPageRoute(
@@ -152,6 +155,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(mapAppError(e))));
+      await _load();
     } finally {
       if (mounted) setState(() => _openingChat = false);
     }
