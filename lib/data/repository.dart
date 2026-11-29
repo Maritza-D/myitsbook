@@ -1,6 +1,7 @@
 import 'dart:async';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
+import 'package:myitsbook/core/config/supabase_config.dart';
 import 'package:myitsbook/data/models.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -80,6 +81,7 @@ abstract class AppRepository {
   });
   Future<void> resendSignupVerification(String email);
   Future<void> requestPasswordReset(String email);
+  Future<void> updatePassword(String newPassword);
   Future<void> signOut();
   Future<UserProfile> updateProfile({
     required String nama,
@@ -260,7 +262,15 @@ class SupabaseRepository implements AppRepository {
 
   @override
   Future<void> requestPasswordReset(String email) async {
-    await _client.auth.resetPasswordForEmail(email.trim());
+    await _client.auth.resetPasswordForEmail(
+      email.trim(),
+      redirectTo: kIsWeb ? null : SupabaseConfig.resetPasswordRedirectUrl,
+    );
+  }
+
+  @override
+  Future<void> updatePassword(String newPassword) async {
+    await _client.auth.updateUser(UserAttributes(password: newPassword));
   }
 
   @override
@@ -993,6 +1003,13 @@ class DemoRepository implements AppRepository {
 
   @override
   Future<void> requestPasswordReset(String email) async {}
+
+  @override
+  Future<void> updatePassword(String newPassword) async {
+    if (newPassword.length < 6) {
+      throw Exception('Kata sandi minimal 6 karakter.');
+    }
+  }
 
   @override
   Future<void> signOut() async {
