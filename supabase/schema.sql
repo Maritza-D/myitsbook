@@ -614,101 +614,147 @@ begin
 exception when duplicate_object then null;
 end $$;
 
--- =====================================================
--- TABLE TRANSACTIONS
--- =====================================================
+-- ============================================================================
+-- 8. SELLER REVIEWS
+-- ============================================================================
 
-create table if not exists public.transactions (
+-- Tabel rating dan ulasan penjual
+create table if not exists public.reviews (
   id uuid primary key default gen_random_uuid(),
-
-  book_id uuid not null
-    references public.books(id) on delete restrict,
-
-  seller_id uuid not null
-    references public.profiles(id) on delete restrict,
-
-  buyer_id uuid not null
-    references public.profiles(id) on delete restrict,
-
-  price integer not null check (price > 0),
-
-  status text not null default 'dalam_proses'
-    check (status in ('dalam_proses', 'selesai', 'dibatalkan')),
-
+  reviewer_id uuid not null references public.profiles(id) on delete cascade,
+  seller_id uuid not null references public.profiles(id) on delete cascade,
+  book_id uuid not null references public.books(id) on delete cascade,
+  rating integer not null check (rating between 1 and 5),
+  ulasan text check (ulasan is null or char_length(ulasan) <= 300),
   created_at timestamptz not null default now(),
-  completed_at timestamptz,
-
-  constraint transaction_no_self_purchase
-    check (seller_id <> buyer_id)
+  constraint reviews_one_per_book unique (reviewer_id, book_id)
 );
 
--- =====================================================
--- TABLE DONATIONS
--- =====================================================
+create index if not exists idx_reviews_seller_id
+on public.reviews(seller_id);
 
-create table if not exists public.donations (
-  id uuid primary key default gen_random_uuid(),
+alter table public.reviews enable row level security;
 
-  book_id uuid not null
-    references public.books(id) on delete restrict,
+grant select on public.reviews to authenticated;
 
-  donor_id uuid not null
-    references public.profiles(id) on delete restrict,
+drop policy if exists "reviews_select_authenticated"
+on public.reviews;
 
-  receiver_id uuid not null
-    references public.profiles(id) on delete restrict,
-
-  status text not null default 'dalam_proses'
-    check (status in ('dalam_proses', 'selesai', 'dibatalkan')),
-
-  created_at timestamptz not null default now(),
-  completed_at timestamptz,
-
-  constraint donation_no_self_claim
-    check (donor_id <> receiver_id)
-);
-
--- =====================================================
--- INDEXES
--- =====================================================
-
-create index if not exists idx_transactions_buyer
-on public.transactions(buyer_id, created_at desc);
-
-create index if not exists idx_transactions_seller
-on public.transactions(seller_id, created_at desc);
-
-create index if not exists idx_donations_donor
-on public.donations(donor_id, created_at desc);
-
-create index if not exists idx_donations_receiver
-on public.donations(receiver_id, created_at desc);
-
--- =====================================================
--- ENABLE RLS
--- =====================================================
-
-alter table public.transactions enable row level security;
-alter table public.donations enable row level security;
-
--- Users can read their own transaction history
-
-create policy "Users can read own transactions"
-on public.transactions
+create policy "reviews_select_authenticated"
+on public.reviews
 for select
 to authenticated
-using (
-  auth.uid() = buyer_id
-  or auth.uid() = seller_id
-);
+using (true);
 
--- Users can read their own donation history
+-- Fungsi RPC untuk mengirim rating dan ulasan
+create or replace function public.submit_seller_review(
+  p_conversation_id uuid,
+  p_rating integer,
+  p_ulasan text default null
+)
+returns public.reviews
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_review public.reviews;
+  v_seller_id uuid;
+  v_book_id uuid;
+  v_status text;
+  v_average numeric(2,1);
+begin
+  if auth.uid() is null then
+    raise exception 'Silakan login terlebih dahulu.';
+  end if;
 
-create policy "Users can read own donations"
-on public.donations
-for select
-to authenticated
-using (
-  auth.uid() = donor_id
-  or auth.uid() = receiver_id
-);
+  if p_rating is null or p_rating < 1 or p_rating > 5 then
+    raise exception 'Rating harus antara 1 sampai 5.';
+  end if;
+
+  select c.seller_id, c.book_id, b.status
+  into v_seller_id, v_book_id, v_status
+  from public.conversations c
+  join public.books b on b.id = c.book_id
+  where c.id = p_conversation_id
+    and c.buyer_id = auth.uid();
+
+  if not found then
+    raise exception 'Percakapan tidak ditemukan atau bukan milik pembeli.';
+  end if;
+
+  if v_status not in ('terjual', 'selesai') then
+    raise exception 'Buku belum selesai terjual.';
+  end if;
+
+  insert into public.reviews (
+    reviewer_id,
+    seller_id,
+    book_id,
+    rating,
+    ulasan
+  )
+  values (
+    auth.uid(),
+    v_seller_id,
+    v_book_id,
+    p_rating,
+    nullif(btrim(p_ulasan), '')
+  )
+  returning * into v_review;
+
+  select round(avg(rating), 1)
+  into v_average
+  from public.reviews
+  where seller_id = v_seller_id;
+
+  -- Mengizinkan perubahan rating hanya dari fungsi ini.
+  perform set_config('myitsbook.allow_rating_update', 'on', true);
+
+  update public.profiles
+  set rating_rata2 = v_average
+  where id = v_seller_id;
+
+  perform set_config('myitsbook.allow_rating_update', 'off', true);
+
+  return v_review;
+
+exception
+  when unique_violation then
+    raise exception 'Kamu sudah memberikan ulasan untuk buku ini.';
+end;
+$$;
+
+revoke all on function public.submit_seller_review(uuid, integer, text)
+from public, anon;
+
+grant execute on function public.submit_seller_review(uuid, integer, text)
+to authenticated;
+
+-- Izinkan trigger profil menerima pembaruan rating dari RPC.
+create or replace function public.guard_profile_updates()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is null then
+    return new;
+  end if;
+
+  if new.role is distinct from old.role
+     or new.status_verifikasi is distinct from old.status_verifikasi then
+    raise exception 'Tidak diizinkan mengubah role atau status_verifikasi';
+  end if;
+
+  if new.rating_rata2 is distinct from old.rating_rata2
+     and coalesce(
+       current_setting('myitsbook.allow_rating_update', true), ''
+     ) <> 'on' then
+    raise exception 'Tidak diizinkan mengubah rating_rata2';
+  end if;
+
+  return new;
+end;
+$$;
