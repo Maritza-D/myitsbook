@@ -11,6 +11,8 @@ class SupabaseConfig {
     defaultValue: 'sb_publishable_0OU2wbr_F7o3z8nioh0-Hg_jaRpZVNY',
   );
 
+  static const String resetPasswordRedirectUrl = 'myitsbook://reset-password';
+
   static bool get isConfigured =>
       url.trim().isNotEmpty && publishableKey.trim().isNotEmpty;
 }

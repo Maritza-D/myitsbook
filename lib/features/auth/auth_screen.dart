@@ -171,6 +171,8 @@ class _AuthScreenState extends State<AuthScreen> {
                                             builder: (_) =>
                                                 ForgotPasswordScreen(
                                                   repository: widget.repository,
+                                                  initialEmail:
+                                                      _emailCtrl.text.trim(),
                                                 ),
                                           ),
                                         ),

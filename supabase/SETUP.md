@@ -30,10 +30,18 @@ Pastikan pengaturan berikut di **Supabase Dashboard**:
    <p>Atau klik tautan ini: <a href="{{ .ConfirmationURL }}">Konfirmasi Akun</a></p>
    ```
 
-## 3. Data Contoh Katalog (Opsional)
+## 3. Pemulihan Kata Sandi (Tautan Email / Deep Link)
+Aplikasi Flutter memakai alur **tautan email langsung (`myitsbook://reset-password`)** menggunakan template bawaan Supabase *(tidak perlu Custom SMTP)*.
+
+Pengaturan 1 kali di **Supabase Dashboard**:
+1. Buka **Authentication → URL Configuration → Redirect URLs**.
+2. Klik **Add URL**, masukkan `myitsbook://reset-password`, lalu klik **Save**.
+3. Saat menguji, buka email Gmail dan ketuk tombol **Reset Password** langsung dari **HP / Emulator Android** agar aplikasi MyITSBook terbuka otomatis ke halaman **Buat Kata Sandi Baru**.
+
+## 4. Data Contoh Katalog (Opsional)
 1. Daftarkan minimal 1 akun mahasiswa melalui aplikasi (dan selesaikan verifikasi email).
 2. Jalankan [seed.sql](./seed.sql) di **SQL Editor** untuk menambahkan beberapa contoh buku kuliah, kamus, dan novel.
 
-## 4. Keamanan API Key
+## 5. Keamanan API Key
 - Aplikasi Flutter hanya menggunakan **Publishable Key** (`sb_publishable_...`), yang aman untuk klien publik karena seluruh tabel dilindungi RLS.
 - **Jangan pernah** menempatkan `sb_secret_...` atau `service_role` key pada kode Flutter atau repository Git.

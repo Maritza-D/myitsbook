@@ -14,15 +14,22 @@ String mapAppError(Object error) {
     if (msg.contains('email not confirmed')) {
       return 'Email belum terverifikasi. Periksa kotak masuk Gmail Anda.';
     }
-    if (msg.contains('token has expired') || msg.contains('otp_expired')) {
-      return 'Kode verifikasi telah kedaluwarsa. Silakan kirim ulang kode baru.';
+    if (msg.contains('token has expired') ||
+        msg.contains('otp_expired') ||
+        msg.contains('invalid or has expired') ||
+        error.statusCode == 'otp_expired') {
+      return 'Tautan atau kode verifikasi telah kedaluwarsa. Silakan kirim ulang email baru.';
     }
     if (msg.contains('invalid') && msg.contains('otp') ||
         msg.contains('token is invalid')) {
-      return 'Kode verifikasi tidak valid. Periksa kembali kode di email Anda.';
+      return 'Tautan atau kode verifikasi tidak valid. Periksa kembali email Anda.';
     }
     if (msg.contains('rate limit') || msg.contains('for security purposes')) {
       return 'Permintaan terlalu sering. Tunggu beberapa saat lalu coba lagi.';
+    }
+    if (msg.contains('same_password') ||
+        msg.contains('different from the old password')) {
+      return 'Kata sandi baru tidak boleh sama dengan kata sandi sebelumnya.';
     }
     return error.message;
   }
