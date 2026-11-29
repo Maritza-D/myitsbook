@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:myitsbook/core/theme/app_theme.dart';
+import 'package:myitsbook/core/utils/date_labels.dart';
 import 'package:myitsbook/core/utils/error_mapper.dart';
 import 'package:myitsbook/core/utils/formatters.dart';
 import 'package:myitsbook/core/widgets/app_bottom_sheet.dart';
@@ -72,9 +73,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     } catch (e) {
       if (!mounted) return;
       _msgCtrl.text = text;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(mapAppError(e))),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(mapAppError(e))));
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -152,9 +152,162 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(mapAppError(e))),
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(mapAppError(e))));
+    }
+  }
+
+  Future<void> _showReviewDialog() async {
+    if (_isSeller) return;
+
+    if (_bookStatus != BookStatus.terjual &&
+        _bookStatus != BookStatus.selesai) {
+      return;
+    }
+
+    try {
+      final reviews = await widget.repository.fetchSellerReviews(
+        widget.conversation.sellerId,
       );
+
+      if (!mounted) return;
+
+      final alreadyReviewed = reviews.any(
+        (review) =>
+            review.reviewerId == widget.profile.id &&
+            review.bookId == widget.conversation.bookId,
+      );
+
+      if (alreadyReviewed) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Kamu sudah memberikan ulasan untuk buku ini.'),
+          ),
+        );
+        return;
+      }
+
+      var selectedRating = 5;
+      var submitting = false;
+      final ulasanController = TextEditingController();
+
+      try {
+        await showDialog<void>(
+          context: context,
+          builder: (dialogContext) {
+            return StatefulBuilder(
+              builder: (context, setDialogState) {
+                return AlertDialog(
+                  title: const Text('Beri Rating Penjual'),
+                  content: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text(
+                          'Bagaimana pengalamanmu bertransaksi dengan penjual?',
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 16),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: List.generate(5, (index) {
+                            final star = index + 1;
+                            return IconButton(
+                              onPressed: submitting
+                                  ? null
+                                  : () {
+                                      setDialogState(() {
+                                        selectedRating = star;
+                                      });
+                                    },
+                              icon: Icon(
+                                star <= selectedRating
+                                    ? Icons.star_rounded
+                                    : Icons.star_border_rounded,
+                                color: Colors.amber,
+                                size: 32,
+                              ),
+                            );
+                          }),
+                        ),
+                        Text('$selectedRating dari 5 bintang'),
+                        const SizedBox(height: 16),
+                        TextField(
+                          controller: ulasanController,
+                          enabled: !submitting,
+                          maxLines: 3,
+                          maxLength: 300,
+                          decoration: const InputDecoration(
+                            hintText: 'Tulis ulasanmu (opsional)',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: submitting
+                          ? null
+                          : () => Navigator.of(dialogContext).pop(),
+                      child: const Text('Nanti'),
+                    ),
+                    FilledButton(
+                      onPressed: submitting
+                          ? null
+                          : () async {
+                              setDialogState(() => submitting = true);
+
+                              try {
+                                await widget.repository.submitSellerReview(
+                                  conversationId: widget.conversation.id,
+                                  rating: selectedRating,
+                                  ulasan: ulasanController.text,
+                                );
+
+                                if (!mounted || !dialogContext.mounted) return;
+
+                                Navigator.of(dialogContext).pop();
+
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Terima kasih! Rating dan ulasan berhasil dikirim.',
+                                    ),
+                                  ),
+                                );
+                              } catch (e) {
+                                if (!mounted || !dialogContext.mounted) return;
+
+                                setDialogState(() => submitting = false);
+
+                                ScaffoldMessenger.of(this.context).showSnackBar(
+                                  SnackBar(content: Text(mapAppError(e))),
+                                );
+                              }
+                            },
+                      child: submitting
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('Kirim'),
+                    ),
+                  ],
+                );
+              },
+            );
+          },
+        );
+      } finally {
+        ulasanController.dispose();
+      }
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(mapAppError(e))));
     }
   }
 
@@ -239,9 +392,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                       const SizedBox(width: 5),
                       Text(
                         _isSeller ? 'Pembeli · ITS' : 'Penjual · ITS',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: semantic.textMuted,
-                        ),
+                        style: Theme.of(context).textTheme.labelSmall
+                            ?.copyWith(color: semantic.textMuted),
                       ),
                     ],
                   ),
@@ -323,7 +475,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                         Row(
                           children: [
                             Text(
-                              isDonasi ? 'Gratis' : formatRupiah(conv.bookHarga),
+                              isDonasi
+                                  ? 'Gratis'
+                                  : formatRupiah(conv.bookHarga),
                               style: TextStyle(
                                 fontFamily: AppTheme.displayFont,
                                 fontSize: 13.5,
@@ -359,6 +513,22 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
               ),
             ),
           ),
+
+          if (!_isSeller &&
+              (_bookStatus == BookStatus.terjual ||
+                  _bookStatus == BookStatus.selesai))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: _showReviewDialog,
+                  icon: const Icon(Icons.star_rounded),
+                  label: const Text('Beri Rating Penjual'),
+                ),
+              ),
+            ),
+
           Expanded(
             child: StreamBuilder<List<ChatMessage>>(
               stream: widget.repository.watchMessages(conv.id),
@@ -381,9 +551,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                       child: Text(
                         'Kirim pesan untuk menanyakan kondisi buku atau menyepakati lokasi serah terima di kampus ITS.',
                         textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: semantic.textMuted,
-                        ),
+                        style: Theme.of(context).textTheme.bodyMedium
+                            ?.copyWith(color: semantic.textMuted),
                       ),
                     ),
                   );
@@ -407,7 +576,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                             borderRadius: BorderRadius.circular(14),
                           ),
                           child: Text(
-                            'Hari ini',
+                            formatDayLabel(messages.first.createdAt),
                             style: Theme.of(context).textTheme.labelSmall
                                 ?.copyWith(
                                   color: semantic.textMuted,
@@ -419,7 +588,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                     }
                     final msg = messages[idx - 1];
                     final isMine = msg.senderId == widget.profile.id;
-                    return Align(
+                    final showDayChip =
+                        idx >= 2 &&
+                        !isSameDay(messages[idx - 2].createdAt, msg.createdAt);
+                    final bubble = Align(
                       alignment: isMine
                           ? Alignment.centerRight
                           : Alignment.centerLeft,
@@ -500,6 +672,31 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                           ],
                         ),
                       ),
+                    );
+                    if (!showDayChip) return bubble;
+                    return Column(
+                      children: [
+                        Container(
+                          margin: const EdgeInsets.only(top: 4, bottom: 14),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: semantic.subtleSurface,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Text(
+                            formatDayLabel(msg.createdAt),
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  color: semantic.textMuted,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                          ),
+                        ),
+                        bubble,
+                      ],
                     );
                   },
                 );

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:myitsbook/core/theme/app_theme.dart';
 import 'package:myitsbook/data/models.dart';
 import 'package:myitsbook/data/repository.dart';
+import 'package:myitsbook/features/auth/forgot_password_screen.dart';
 import 'package:myitsbook/features/books/book_detail_screen.dart';
 import 'package:myitsbook/features/books/book_form_screen.dart';
 import 'package:myitsbook/features/profile/profile_screen.dart';
@@ -212,4 +213,129 @@ void main() {
 
     expect(find.textContaining('maksimal 15 kata'), findsOneWidget);
   });
+
+  testWidgets(
+    'ForgotPasswordScreen mengirim tautan pemulihan dan menampilkan konfirmasi cek email',
+    (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final repo = DemoRepository();
+      await tester.pumpWidget(MyITSBookApp(repository: repo));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byType(TextFormField).first,
+        'kaelkyun@gmail.com',
+      );
+      await tester.tap(find.text('Lupa Kata Sandi?'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Pemulihan Kata Sandi'), findsOneWidget);
+      expect(find.text('kaelkyun@gmail.com'), findsOneWidget);
+
+      await tester.tap(find.text('Kirim Tautan Pemulihan'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Periksa Email Anda'), findsOneWidget);
+      expect(find.textContaining('Kirim Ulang Tautan ('), findsOneWidget);
+      expect(find.text('Ganti Email'), findsOneWidget);
+
+      await tester.tap(find.text('Kembali ke Masuk'));
+      await tester.pumpAndSettle();
+      expect(find.text('Masuk ke Akun ITS'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'ForgotPasswordScreen mode deep-link memvalidasi dan menyimpan kata sandi baru',
+    (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final repo = DemoRepository();
+      var finished = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: ForgotPasswordScreen(
+            repository: repo,
+            startAtNewPassword: true,
+            onPasswordUpdated: () => finished = true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Buat Kata Sandi Baru'), findsOneWidget);
+      expect(find.text('Batal & Kembali ke Masuk'), findsOneWidget);
+
+      final passFields = find.byType(TextFormField);
+      await tester.enterText(passFields.at(0), 'sandibaru123');
+      await tester.enterText(passFields.at(1), 'bedasandi123');
+      await tester.tap(find.text('Simpan Kata Sandi Baru'));
+      await tester.pumpAndSettle();
+      expect(find.text('Konfirmasi kata sandi tidak cocok'), findsOneWidget);
+
+      await tester.enterText(passFields.at(1), 'sandibaru123');
+      await tester.tap(find.text('Simpan Kata Sandi Baru'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('Kata Sandi Diperbarui'), findsOneWidget);
+
+      await tester.tap(find.text('Masuk Sekarang'));
+      await tester.pumpAndSettle();
+      expect(finished, isTrue);
+    },
+  );
+
+  testWidgets(
+    'ForgotPasswordScreen bebas overflow pada Dark Mode + font_scale 1.3 di semua state',
+    (WidgetTester tester) async {
+      _usePhoneViewport(tester);
+      final repo = DemoRepository();
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(412, 915),
+            textScaler: TextScaler.linear(1.3),
+          ),
+          child: MaterialApp(
+            theme: AppTheme.dark,
+            home: ForgotPasswordScreen(
+              repository: repo,
+              initialEmail:
+                  'mahasiswa.sisteminformasi.panjang@student.its.ac.id',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Kirim Tautan Pemulihan'));
+      await tester.pumpAndSettle();
+      expect(find.text('Periksa Email Anda'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(412, 915),
+            textScaler: TextScaler.linear(1.3),
+          ),
+          child: MaterialApp(
+            theme: AppTheme.dark,
+            home: ForgotPasswordScreen(
+              key: const ValueKey('reset-new-pass-dark'),
+              repository: repo,
+              startAtNewPassword: true,
+              onPasswordUpdated: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Buat Kata Sandi Baru'), findsOneWidget);
+      expect(find.text('Minimal 6 karakter'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
