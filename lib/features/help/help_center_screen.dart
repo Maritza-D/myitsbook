@@ -1,5 +1,6 @@
-
 import 'package:flutter/material.dart';
+import 'package:myitsbook/core/theme/app_theme.dart';
+import 'package:myitsbook/core/widgets/scroll_fade_in.dart';
 
 class HelpCenterScreen extends StatelessWidget {
   const HelpCenterScreen({super.key});
@@ -104,146 +105,166 @@ class HelpCenterScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Pusat Bantuan'),
-      ),
+      appBar: AppBar(title: const Text('Pusat Bantuan')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
         children: [
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: scheme.primaryContainer,
-              borderRadius: BorderRadius.circular(22),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  Icons.support_agent_rounded,
-                  size: 34,
-                  color: scheme.onPrimaryContainer,
+          ScrollFadeIn(
+            child: Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: semantic.heroGradient,
+                  stops: const [0.0, 0.55, 1.0],
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  'Ada yang bisa kami bantu?',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        color: scheme.onPrimaryContainer,
-                        fontWeight: FontWeight.w700,
-                      ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Temukan panduan penggunaan MyITSBook dan jawaban '
-                  'atas pertanyaan yang sering diajukan.',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: scheme.onPrimaryContainer,
-                        height: 1.45,
-                      ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 24),
-          Text(
-            'Panduan Penggunaan',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 10),
-          ..._guides.map(
-            (guide) => Card(
-              margin: const EdgeInsets.only(bottom: 10),
-              clipBehavior: Clip.antiAlias,
-              child: ExpansionTile(
-                leading: Icon(guide.icon, color: scheme.primary),
-                title: Text(
-                  guide.title,
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-                subtitle: Text(guide.description),
-                childrenPadding:
-                    const EdgeInsets.fromLTRB(18, 0, 18, 16),
+                borderRadius: BorderRadius.circular(22),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Divider(),
-                  ...List.generate(
-                    guide.steps.length,
-                    (index) => Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 7),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          CircleAvatar(
-                            radius: 12,
-                            backgroundColor: scheme.primaryContainer,
-                            child: Text(
-                              '${index + 1}',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: scheme.onPrimaryContainer,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              guide.steps[index],
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodyMedium
-                                  ?.copyWith(height: 1.4),
-                            ),
-                          ),
-                        ],
-                      ),
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const Icon(
+                      Icons.support_agent_rounded,
+                      size: 24,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'Ada yang bisa kami bantu?',
+                    style: Theme.of(context).textTheme.titleLarge
+                        ?.copyWith(color: Colors.white),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Temukan panduan penggunaan MyITSBook dan jawaban '
+                    'atas pertanyaan yang sering diajukan.',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: const Color(0xFFD6E6F9),
+                      height: 1.45,
                     ),
                   ),
                 ],
               ),
             ),
           ),
+          const SizedBox(height: 24),
+          Text(
+            'Panduan Penggunaan',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 10),
+          ..._guides.map(
+            (guide) => ScrollFadeIn(
+              child: Card(
+                margin: const EdgeInsets.only(bottom: 10),
+                clipBehavior: Clip.antiAlias,
+                child: ExpansionTile(
+                  shape: const Border(),
+                  collapsedShape: const Border(),
+                  leading: Icon(guide.icon, color: scheme.primary),
+                  title: Text(
+                    guide.title,
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  subtitle: Text(
+                    guide.description,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  childrenPadding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+                  children: [
+                    Divider(color: semantic.border),
+                    ...List.generate(
+                      guide.steps.length,
+                      (index) => Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 7),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            CircleAvatar(
+                              radius: 12,
+                              backgroundColor: semantic.silverFrost,
+                              child: Text(
+                                '${index + 1}',
+                                style: Theme.of(context).textTheme.labelSmall
+                                    ?.copyWith(
+                                      color: semantic.navy,
+                                      fontWeight: FontWeight.w700,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                guide.steps[index],
+                                style: Theme.of(context).textTheme.bodyMedium
+                                    ?.copyWith(height: 1.45),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
           const SizedBox(height: 18),
           Text(
             'Pertanyaan yang Sering Diajukan',
-            style: Theme.of(context).textTheme.titleLarge,
+            style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 10),
-          Card(
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                for (int i = 0; i < _faqs.length; i++) ...[
-                  ExpansionTile(
-                    leading: Icon(
-                      Icons.help_outline_rounded,
-                      color: scheme.primary,
-                    ),
-                    title: Text(
-                      _faqs[i].question,
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                    childrenPadding:
-                        const EdgeInsets.fromLTRB(18, 0, 18, 16),
-                    children: [
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          _faqs[i].answer,
-                          style:
-                              Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                    height: 1.5,
-                                  ),
-                        ),
+          ScrollFadeIn(
+            child: Card(
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: [
+                  for (int i = 0; i < _faqs.length; i++) ...[
+                    ExpansionTile(
+                      shape: const Border(),
+                      collapsedShape: const Border(),
+                      leading: Icon(
+                        Icons.help_outline_rounded,
+                        color: scheme.primary,
                       ),
-                    ],
-                  ),
-                  if (i != _faqs.length - 1)
-                    const Divider(height: 1),
+                      title: Text(
+                        _faqs[i].question,
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      childrenPadding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+                      children: [
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            _faqs[i].answer,
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(height: 1.5),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (i != _faqs.length - 1)
+                      Divider(height: 1, color: semantic.border),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
           const SizedBox(height: 18),
@@ -271,10 +292,8 @@ class HelpCenterScreen extends StatelessWidget {
                         Text(
                           'Informasi kontak bantuan resmi MyITSBook '
                           'akan diumumkan oleh pengelola aplikasi.',
-                          style:
-                              Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    height: 1.45,
-                                  ),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(height: 1.45),
                         ),
                       ],
                     ),
@@ -311,10 +330,7 @@ class _HelpGuide {
 }
 
 class _HelpQuestion {
-  const _HelpQuestion({
-    required this.question,
-    required this.answer,
-  });
+  const _HelpQuestion({required this.question, required this.answer});
 
   final String question;
   final String answer;

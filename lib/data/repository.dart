@@ -94,6 +94,7 @@ abstract class AppRepository {
   Future<BookItem?> fetchBookById(String bookId);
   Future<SellerInfo?> fetchSellerInfo(String sellerId);
   Future<List<SellerReview>> fetchSellerReviews(String sellerId);
+  Future<Set<String>> fetchMyReviewedBookIds();
 
   Future<SellerReview> submitSellerReview({
     required String conversationId,
@@ -106,11 +107,11 @@ abstract class AppRepository {
   Future<void> updateBookStatus(String bookId, BookStatus status);
   Future<void> deleteBook(String bookId);
   Future<void> updateBookStock(String bookId, int stok);
-  Future<List<Map<String, dynamic>>> fetchSellerTransactions();
-  Future<void> updateSellerTransactionStatus(
-  String transactionId,
-  String status,
-  );
+  Future<void> updateSellerOrderStatus({
+    required String orderId,
+    required HistoryType type,
+    required String status,
+  });
 
   Future<Set<String>> fetchWishlistIds();
   Future<List<BookItem>> fetchWishlistBooks();
@@ -118,12 +119,14 @@ abstract class AppRepository {
 
   Stream<List<ConversationSummary>> watchConversations();
   Future<ConversationSummary> getOrCreateConversation(BookItem book);
+  Future<ConversationSummary?> fetchConversationById(String conversationId);
 
   /// Ajukan pembelian / pengambilan donasi: status buku menjadi Dalam Proses,
-  /// pesan pengajuan terkirim, dan penjual menerima notifikasi 'pengajuan'.
+  /// transaksi/donasi tercatat, pesan pengajuan terkirim, dan penjual menerima notifikasi.
   Future<ConversationSummary> submitPurchaseRequest({
     required BookItem book,
     required String location,
+    String paymentMethod = 'COD',
     String? note,
     required String message,
   });
@@ -522,43 +525,35 @@ class SupabaseRepository implements AppRepository {
   }
 
   @override
-  Future<List<Map<String, dynamic>>> fetchSellerTransactions() async {
-    final rows = await _client
-        .from('transactions')
-        .select('''
-          id,
-          book_id,
-          buyer_id,
-          price,
-          status,
-          created_at,
-          books (
-            judul,
-            foto_url
-          )
-        ''')
-        .eq('seller_id', _uid)
-        .order('created_at', ascending: false);
-
-    return rows.map((row) => Map<String, dynamic>.from(row)).toList();
-  }
-
-  @override
-  Future<void> updateSellerTransactionStatus(
-    String transactionId,
-    String status,
-  ) async {
+  Future<void> updateSellerOrderStatus({
+    required String orderId,
+    required HistoryType type,
+    required String status,
+  }) async {
     if (!['selesai', 'dibatalkan'].contains(status)) {
       throw Exception('Status pesanan tidak valid.');
     }
 
-    await _client.rpc(
-      'seller_update_transaction_status',
-      params: {
-        'p_transaction_id': transactionId,
-        'p_status': status,
-      },
-    );
+    if (type == HistoryType.donation) {
+      await _client.rpc(
+        'seller_update_donation_status',
+        params: {'p_donation_id': orderId, 'p_status': status},
+      );
+    } else {
+      await _client.rpc(
+        'seller_update_transaction_status',
+        params: {'p_transaction_id': orderId, 'p_status': status},
+      );
+    }
+  }
+
+  @override
+  Future<Set<String>> fetchMyReviewedBookIds() async {
+    final rows = await _client
+        .from('reviews')
+        .select('book_id')
+        .eq('reviewer_id', _uid);
+    return rows.map((r) => r['book_id'] as String?).whereType<String>().toSet();
   }
 
   @override
@@ -722,18 +717,34 @@ class SupabaseRepository implements AppRepository {
   }
 
   @override
+  Future<ConversationSummary?> fetchConversationById(
+    String conversationId,
+  ) async {
+    final row = await _client
+        .from('conversations')
+        .select()
+        .eq('id', conversationId)
+        .maybeSingle();
+    if (row == null) return null;
+    final hydrated = await _hydrateConversations([row]);
+    return hydrated.isEmpty ? null : hydrated.first;
+  }
+
+  @override
   Future<ConversationSummary> submitPurchaseRequest({
     required BookItem book,
     required String location,
+    String paymentMethod = 'COD',
     String? note,
     required String message,
   }) async {
     final cleanNote = (note ?? '').trim();
     final convId = await _client.rpc(
-      'submit_purchase_request',
+      'submit_checkout_order',
       params: {
         'p_book_id': book.id,
         'p_lokasi': location.trim(),
+        'p_metode_pembayaran': paymentMethod,
         'p_catatan': cleanNote.isEmpty ? null : cleanNote,
         'p_pesan': message,
       },
@@ -806,116 +817,147 @@ class SupabaseRepository implements AppRepository {
         .eq('is_read', false);
   }
 
-@override
-Future<List<HistoryItem>> fetchHistory() async {
-  final uid = _uid;
+  @override
+  Future<List<HistoryItem>> fetchHistory() async {
+    final uid = _uid;
 
-  final transactions = await _client
-      .from('transactions')
-      .select('''
-        id,
-        book_id,
-        buyer_id,
-        seller_id,
-        price,
-        status,
-        created_at,
-        books (
-          judul,
-          kategori,
-          foto_url
+    final transactions = await _client
+        .from('transactions')
+        .select('''
+          id,
+          book_id,
+          buyer_id,
+          seller_id,
+          price,
+          status,
+          metode_pembayaran,
+          lokasi_serah_terima,
+          catatan,
+          conversation_id,
+          created_at,
+          books (
+            judul,
+            kategori,
+            foto_url
+          )
+        ''')
+        .or('buyer_id.eq.$uid,seller_id.eq.$uid');
+
+    final donations = await _client
+        .from('donations')
+        .select('''
+          id,
+          book_id,
+          donor_id,
+          receiver_id,
+          status,
+          lokasi_serah_terima,
+          catatan,
+          conversation_id,
+          created_at,
+          books (
+            judul,
+            kategori,
+            foto_url
+          )
+        ''')
+        .or('donor_id.eq.$uid,receiver_id.eq.$uid');
+
+    final otherIds = <String>{};
+    for (final row in transactions) {
+      final otherId = row['buyer_id'] == uid
+          ? row['seller_id'] as String
+          : row['buyer_id'] as String;
+      otherIds.add(otherId);
+    }
+    for (final row in donations) {
+      final otherId = row['donor_id'] == uid
+          ? row['receiver_id'] as String
+          : row['donor_id'] as String;
+      otherIds.add(otherId);
+    }
+
+    // Ambil nama pihak lain melalui seller_profiles (aman RLS & bebas PII).
+    final nameMap = <String, String>{};
+    if (otherIds.isNotEmpty) {
+      final profileRows = await _client
+          .from('seller_profiles')
+          .select('id, nama')
+          .inFilter('id', otherIds.toList());
+      for (final p in profileRows) {
+        nameMap[p['id'] as String] = (p['nama'] ?? 'Mahasiswa ITS') as String;
+      }
+    }
+
+    final result = <HistoryItem>[];
+
+    for (final row in transactions) {
+      final book = (row['books'] as Map<String, dynamic>?) ?? const {};
+      final isBuyer = row['buyer_id'] == uid;
+      final otherId = isBuyer
+          ? row['seller_id'] as String
+          : row['buyer_id'] as String;
+
+      result.add(
+        HistoryItem(
+          id: row['id'] as String,
+          bookId: row['book_id'] as String,
+          bookTitle: (book['judul'] ?? 'Buku ITS') as String,
+          category: (book['kategori'] ?? '') as String,
+          coverUrl: (book['foto_url'] ?? '') as String,
+          otherUserName: nameMap[otherId] ?? 'Mahasiswa ITS',
+          otherUserId: otherId,
+          conversationId: row['conversation_id'] as String?,
+          role: isBuyer ? 'Pembeli' : 'Penjual',
+          price: ((row['price'] ?? 0) as num).toInt(),
+          type: HistoryType.transaction,
+          status: (row['status'] ?? 'dalam_proses') as String,
+          paymentMethod: (row['metode_pembayaran'] ?? 'COD') as String,
+          handoverLocation: (row['lokasi_serah_terima'] ?? '') as String,
+          note: row['catatan'] as String?,
+          isIncoming: !isBuyer,
+          createdAt:
+              DateTime.tryParse((row['created_at'] ?? '').toString()) ??
+              DateTime.now(),
         ),
-        buyer:profiles!transactions_buyer_id_fkey (
-          nama
+      );
+    }
+
+    for (final row in donations) {
+      final book = (row['books'] as Map<String, dynamic>?) ?? const {};
+      final isDonor = row['donor_id'] == uid;
+      final otherId = isDonor
+          ? row['receiver_id'] as String
+          : row['donor_id'] as String;
+
+      result.add(
+        HistoryItem(
+          id: row['id'] as String,
+          bookId: row['book_id'] as String,
+          bookTitle: (book['judul'] ?? 'Buku ITS') as String,
+          category: (book['kategori'] ?? '') as String,
+          coverUrl: (book['foto_url'] ?? '') as String,
+          otherUserName: nameMap[otherId] ?? 'Mahasiswa ITS',
+          otherUserId: otherId,
+          conversationId: row['conversation_id'] as String?,
+          role: isDonor ? 'Donatur' : 'Penerima Donasi',
+          price: 0,
+          type: HistoryType.donation,
+          status: (row['status'] ?? 'dalam_proses') as String,
+          paymentMethod: 'Donasi',
+          handoverLocation: (row['lokasi_serah_terima'] ?? '') as String,
+          note: row['catatan'] as String?,
+          isIncoming: isDonor,
+          createdAt:
+              DateTime.tryParse((row['created_at'] ?? '').toString()) ??
+              DateTime.now(),
         ),
-        seller:profiles!transactions_seller_id_fkey (
-          nama
-        )
-      ''')
-      .or('buyer_id.eq.$uid,seller_id.eq.$uid');
+      );
+    }
 
-  final donations = await _client
-      .from('donations')
-      .select('''
-        id,
-        book_id,
-        donor_id,
-        receiver_id,
-        status,
-        created_at,
-        books (
-          judul,
-          kategori,
-          foto_url
-        ),
-        donor:profiles!donations_donor_id_fkey (
-          nama
-        ),
-        receiver:profiles!donations_receiver_id_fkey (
-          nama
-        )
-      ''')
-      .or('donor_id.eq.$uid,receiver_id.eq.$uid');
-
-  final result = <HistoryItem>[];
-
-  for (final row in transactions) {
-    final book = row['books'] as Map<String, dynamic>;
-    final isBuyer = row['buyer_id'] == uid;
-
-    final otherUser = isBuyer
-        ? row['seller'] as Map<String, dynamic>
-        : row['buyer'] as Map<String, dynamic>;
-
-    result.add(
-      HistoryItem(
-        id: row['id'],
-        bookId: row['book_id'],
-        bookTitle: book['judul'] ?? '',
-        category: book['kategori'] ?? '',
-        coverUrl: book['foto_url'] ?? '',
-        otherUserName: otherUser['nama'] ?? '',
-        role: isBuyer ? 'Pembeli' : 'Penjual',
-        price: row['price'] ?? 0,
-        type: HistoryType.transaction,
-        status: row['status'],
-        createdAt: DateTime.parse(row['created_at']),
-      ),
-    );
+    result.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return result;
   }
-
-  for (final row in donations) {
-    final book = row['books'] as Map<String, dynamic>;
-    final isDonor = row['donor_id'] == uid;
-
-    final otherUser = isDonor
-        ? row['receiver'] as Map<String, dynamic>
-        : row['donor'] as Map<String, dynamic>;
-
-    result.add(
-      HistoryItem(
-        id: row['id'],
-        bookId: row['book_id'],
-        bookTitle: book['judul'] ?? '',
-        category: book['kategori'] ?? '',
-        coverUrl: book['foto_url'] ?? '',
-        otherUserName: otherUser['nama'] ?? '',
-        role: isDonor ? 'Donatur' : 'Penerima Donasi',
-        price: 0,
-        type: HistoryType.donation,
-        status: row['status'],
-        createdAt: DateTime.parse(row['created_at']),
-      ),
-    );
-  }
-
-  result.sort(
-    (a, b) => b.createdAt.compareTo(a.createdAt),
-  );
-
-  return result;
-}
-
 
   @override
   void dispose() {}
@@ -965,6 +1007,7 @@ class DemoRepository implements AppRepository {
   final List<ChatMessage> _messages = [];
   final List<AppNotification> _notifications = [];
   final List<SellerReview> _reviews = [];
+  final List<HistoryItem> _history = [];
   int _seq = 100;
 
   static const UserProfile defaultStudent = UserProfile(
@@ -1453,16 +1496,38 @@ class DemoRepository implements AppRepository {
   }
 
   @override
-  Future<List<Map<String, dynamic>>> fetchSellerTransactions() async {
-    return [];
+  Future<Set<String>> fetchMyReviewedBookIds() async {
+    final uid = _current?.id ?? 'demo-user';
+    return _reviews
+        .where((r) => r.reviewerId == uid && r.bookId != null)
+        .map((r) => r.bookId!)
+        .toSet();
   }
 
   @override
-  Future<void> updateSellerTransactionStatus(
-    String transactionId,
-    String status,
-  ) async {
-    // Belum ada data transaksi pada DemoRepository.
+  Future<void> updateSellerOrderStatus({
+    required String orderId,
+    required HistoryType type,
+    required String status,
+  }) async {
+    final idx = _history.indexWhere((h) => h.id == orderId);
+    if (idx == -1) return;
+    final item = _history[idx];
+    _history[idx] = item.copyWith(status: status);
+    final bIdx = _books.indexWhere((b) => b.id == item.bookId);
+    if (bIdx != -1) {
+      if (status == 'selesai') {
+        _books[bIdx] = _books[bIdx].copyWith(
+          status: type == HistoryType.donation
+              ? BookStatus.selesai
+              : BookStatus.terjual,
+          stok: (_books[bIdx].stok - 1).clamp(0, 999),
+        );
+      } else if (status == 'dibatalkan') {
+        _books[bIdx] = _books[bIdx].copyWith(status: BookStatus.tersedia);
+      }
+    }
+    _emit();
   }
 
   @override
@@ -1569,9 +1634,18 @@ class DemoRepository implements AppRepository {
   }
 
   @override
+  Future<ConversationSummary?> fetchConversationById(
+    String conversationId,
+  ) async {
+    final list = _buildConvList().where((c) => c.id == conversationId);
+    return list.isEmpty ? null : list.first;
+  }
+
+  @override
   Future<ConversationSummary> submitPurchaseRequest({
     required BookItem book,
     required String location,
+    String paymentMethod = 'COD',
     String? note,
     required String message,
   }) async {
@@ -1591,6 +1665,28 @@ class DemoRepository implements AppRepository {
     final conv = await getOrCreateConversation(book);
     await sendMessage(conv.id, message);
     _books[idx] = _books[idx].copyWith(status: BookStatus.dalamProses);
+    _history.insert(
+      0,
+      HistoryItem(
+        id: 'order-${++_seq}',
+        bookId: book.id,
+        bookTitle: book.judul,
+        category: book.kategori,
+        coverUrl: book.fotoUrl,
+        otherUserName: book.namaPenjual,
+        otherUserId: book.sellerId,
+        conversationId: conv.id,
+        role: book.isDonation ? 'Penerima Donasi' : 'Pembeli',
+        price: book.isDonation ? 0 : book.harga,
+        type: book.isDonation ? HistoryType.donation : HistoryType.transaction,
+        status: 'dalam_proses',
+        paymentMethod: book.isDonation ? 'Donasi' : paymentMethod,
+        handoverLocation: location,
+        note: note,
+        isIncoming: false,
+        createdAt: DateTime.now(),
+      ),
+    );
     _emit();
     return _buildConvList().firstWhere((s) => s.id == conv.id);
   }
@@ -1690,7 +1786,9 @@ class DemoRepository implements AppRepository {
 
   @override
   Future<List<HistoryItem>> fetchHistory() async {
-    return [];
+    final list = List<HistoryItem>.from(_history)
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return list;
   }
 
   @override

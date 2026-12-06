@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:myitsbook/core/theme/app_theme.dart';
 import 'package:myitsbook/core/utils/error_mapper.dart';
 import 'package:myitsbook/core/utils/formatters.dart';
 import 'package:myitsbook/core/widgets/app_bottom_sheet.dart';
+import 'package:myitsbook/core/widgets/scroll_fade_in.dart';
 import 'package:myitsbook/data/models.dart';
 import 'package:myitsbook/data/repository.dart';
 import 'package:myitsbook/features/help/help_center_screen.dart';
-import 'package:myitsbook/features/history/sales_history_screen.dart';
-import 'package:myitsbook/features/profile/my_books_screen.dart';
+import 'package:myitsbook/features/history/aktivitas_screen.dart';
 import 'package:myitsbook/features/profile/wishlist_screen.dart';
-import 'package:myitsbook/features/seller/kelola_pesanan_screen.dart';
 import 'package:myitsbook/features/seller/stok_buku_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -185,7 +185,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           (ThemeMode.light, 'Tema Terang (Silver)', Icons.light_mode_outlined),
           (ThemeMode.dark, 'Tema Gelap (Midnight)', Icons.dark_mode_outlined),
         ];
-        return Padding(
+        return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(22, 4, 22, 22),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -239,8 +239,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final ok = await showConfirmBottomSheet(
       context: context,
       title: 'Keluar dari Akun?',
-      message:
-          'Anda perlu masuk kembali menggunakan akun ITS untuk mengakses katalog dan pesan.',
+      message: 'Anda perlu masuk kembali menggunakan akun ITS untuk mengakses katalog dan pesan.',
       confirmLabel: 'Keluar',
       icon: Icons.logout_rounded,
       destructive: true,
@@ -263,614 +262,680 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     final semantic = AppSemanticColors.of(context);
     final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final profile = widget.profile;
 
-    return Scaffold(
-      body: ListView(
-        padding: EdgeInsets.zero,
-        children: [
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      semantic.navyDeep,
-                      semantic.navy,
-                      semantic.navyMid,
-                    ],
-                    stops: const [0.0, 0.55, 1.0],
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        body: ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: semantic.heroGradient,
+                      stops: const [0.0, 0.55, 1.0],
+                    ),
+                    borderRadius: const BorderRadius.vertical(
+                      bottom: Radius.circular(32),
+                    ),
                   ),
-                  borderRadius: const BorderRadius.vertical(
-                    bottom: Radius.circular(32),
-                  ),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: Stack(
-                  children: [
-                    Positioned(
-                      right: -46,
-                      top: -42,
-                      child: IgnorePointer(
-                        child: Container(
-                          width: 210,
-                          height: 210,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: RadialGradient(
-                              colors: [
-                                const Color(0xFF9AC3EE).withValues(alpha: 0.24),
-                                Colors.transparent,
-                              ],
+                  clipBehavior: Clip.antiAlias,
+                  child: Stack(
+                    children: [
+                      Positioned(
+                        right: -46,
+                        top: -42,
+                        child: IgnorePointer(
+                          child: Container(
+                            width: 210,
+                            height: 210,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: RadialGradient(
+                                colors: [
+                                  const Color(0xFF9AC3EE)
+                                      .withValues(alpha: 0.24),
+                                  Colors.transparent,
+                                ],
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                    Positioned(
-                      left: -36,
-                      bottom: -44,
-                      child: IgnorePointer(
-                        child: Container(
-                          width: 140,
-                          height: 140,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.06),
-                              width: 18,
+                      Positioned(
+                        left: -36,
+                        bottom: -44,
+                        child: IgnorePointer(
+                          child: Container(
+                            width: 140,
+                            height: 140,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.06),
+                                width: 18,
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 68),
-                      child: SafeArea(
-                        bottom: false,
-                        child: Column(
-                          children: [
-                            Row(
-                              children: [
-                                Text(
-                                  'Profil Saya',
-                                  style: Theme.of(context).textTheme.titleLarge
-                                      ?.copyWith(color: Colors.white),
-                                ),
-                                const Spacer(),
-                                IconButton(
-                                  tooltip: 'Tema Tampilan',
-                                  onPressed: _showThemeSheet,
-                                  style: IconButton.styleFrom(
-                                    backgroundColor: Colors.white.withValues(
-                                      alpha: 0.12,
-                                    ),
-                                    minimumSize: const Size(44, 44),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 68),
+                        child: SafeArea(
+                          bottom: false,
+                          child: Column(
+                            children: [
+                              Row(
+                                children: [
+                                  Text(
+                                    'Profil Saya',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleLarge
+                                        ?.copyWith(color: Colors.white),
                                   ),
-                                  icon: const Icon(
-                                    Icons.settings_outlined,
-                                    color: Colors.white,
+                                  const Spacer(),
+                                  IconButton(
+                                    tooltip: 'Tema Tampilan',
+                                    onPressed: _showThemeSheet,
+                                    style: IconButton.styleFrom(
+                                      backgroundColor: Colors.white.withValues(
+                                        alpha: 0.12,
+                                      ),
+                                      minimumSize: const Size(44, 44),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.settings_outlined,
+                                      color: Colors.white,
+                                    ),
                                   ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 18),
-                            Row(
-                              children: [
-                                Stack(
-                                  clipBehavior: Clip.none,
-                                  children: [
-                                    Container(
-                                      width: 74,
-                                      height: 74,
-                                      decoration: BoxDecoration(
-                                        color: Colors.white.withValues(
-                                          alpha: 0.14,
-                                        ),
-                                        borderRadius: BorderRadius.circular(22),
-                                        border: Border.all(
-                                          color: const Color(0xFF9AC3EE),
-                                          width: 2,
-                                        ),
-                                      ),
-                                      alignment: Alignment.center,
-                                      child: Text(
-                                        profile.nama.isNotEmpty
-                                            ? profile.nama[0].toUpperCase()
-                                            : 'M',
-                                        style: const TextStyle(
-                                          fontFamily: AppTheme.displayFont,
-                                          fontSize: 30,
-                                          fontWeight: FontWeight.w700,
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                    ),
-                                    Positioned(
-                                      right: -4,
-                                      bottom: -4,
-                                      child: GestureDetector(
-                                        onTap: _editProfileSheet,
-                                        child: Container(
-                                          width: 28,
-                                          height: 28,
-                                          decoration: BoxDecoration(
-                                            color: Colors.white,
-                                            borderRadius: BorderRadius.circular(
-                                              9,
-                                            ),
-                                            boxShadow: [
-                                              BoxShadow(
-                                                color: Colors.black.withValues(
-                                                  alpha: 0.18,
-                                                ),
-                                                blurRadius: 6,
-                                              ),
-                                            ],
-                                          ),
-                                          child: const Icon(
-                                            Icons.edit_outlined,
-                                            size: 15,
-                                            color: Color(0xFF0B2245),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(width: 16),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
+                                ],
+                              ),
+                              const SizedBox(height: 18),
+                              Row(
+                                children: [
+                                  Stack(
+                                    clipBehavior: Clip.none,
                                     children: [
-                                      Text(
-                                        profile.nama,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .headlineSmall
-                                            ?.copyWith(
-                                              color: Colors.white,
-                                              fontSize: 20,
-                                            ),
+                                      Container(
+                                        width: 74,
+                                        height: 74,
+                                        decoration: BoxDecoration(
+                                          color: Colors.white.withValues(
+                                            alpha: 0.14,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            22,
+                                          ),
+                                          border: Border.all(
+                                            color: const Color(0xFF9AC3EE),
+                                            width: 2,
+                                          ),
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: Text(
+                                          profile.nama.isNotEmpty
+                                              ? profile.nama[0].toUpperCase()
+                                              : 'M',
+                                          style: const TextStyle(
+                                            fontFamily: AppTheme.displayFont,
+                                            fontSize: 30,
+                                            fontWeight: FontWeight.w700,
+                                            color: Colors.white,
+                                          ),
+                                        ),
                                       ),
-                                      const SizedBox(height: 4),
-                                      Row(
-                                        children: [
-                                          const Icon(
-                                            Icons.school_outlined,
-                                            size: 14,
-                                            color: Color(0xFFBFD7F2),
-                                          ),
-                                          const SizedBox(width: 5),
-                                          Expanded(
-                                            child: Text(
-                                              '${profile.jurusan} · NRP ${profile.nrp}',
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                fontSize: 12.5,
-                                                color: Color(0xFFD2E4F8),
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 6),
-                                      Row(
-                                        children: [
-                                          const Icon(
-                                            Icons.star_rounded,
-                                            size: 16,
-                                            color: Color(0xFFFACC15),
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Text(
-                                            profile.ratingRata2.toStringAsFixed(
-                                              1,
-                                            ),
-                                            style: const TextStyle(
-                                              fontFamily: AppTheme.displayFont,
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w700,
-                                              color: Color(0xFFFACC15),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 8,
-                                              vertical: 2,
-                                            ),
+                                      Positioned(
+                                        right: -4,
+                                        bottom: -4,
+                                        child: GestureDetector(
+                                          onTap: _editProfileSheet,
+                                          child: Container(
+                                            width: 28,
+                                            height: 28,
                                             decoration: BoxDecoration(
-                                              color: Colors.white.withValues(
-                                                alpha: 0.14,
-                                              ),
+                                              color: Colors.white,
                                               borderRadius:
-                                                  BorderRadius.circular(10),
+                                                  BorderRadius.circular(9),
+                                              boxShadow: [
+                                                BoxShadow(
+                                                  color: Colors.black
+                                                      .withValues(alpha: 0.18),
+                                                  blurRadius: 6,
+                                                ),
+                                              ],
                                             ),
-                                            child: Text(
-                                              profile.statusVerifikasi,
-                                              style: const TextStyle(
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w600,
-                                                color: Color(0xFFE8F1FB),
-                                              ),
+                                            child: const Icon(
+                                              Icons.edit_outlined,
+                                              size: 15,
+                                              color: Color(0xFF0B2245),
                                             ),
                                           ),
-                                        ],
+                                        ),
                                       ),
                                     ],
                                   ),
+                                  const SizedBox(width: 16),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          profile.nama,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .headlineSmall
+                                              ?.copyWith(
+                                                color: Colors.white,
+                                                fontSize: 20,
+                                              ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Row(
+                                          children: [
+                                            const Icon(
+                                              Icons.school_outlined,
+                                              size: 14,
+                                              color: Color(0xFFBFD7F2),
+                                            ),
+                                            const SizedBox(width: 5),
+                                            Expanded(
+                                              child: Text(
+                                                '${profile.jurusan} · NRP ${profile.nrp}',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .bodySmall
+                                                    ?.copyWith(
+                                                      color: const Color(
+                                                        0xFFD2E4F8,
+                                                      ),
+                                                    ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Row(
+                                          children: [
+                                            const Icon(
+                                              Icons.star_rounded,
+                                              size: 16,
+                                              color: Color(0xFFFACC15),
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              profile.ratingRata2
+                                                  .toStringAsFixed(1),
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .labelLarge
+                                                  ?.copyWith(
+                                                    fontFamily:
+                                                        AppTheme.displayFont,
+                                                    fontSize: 13,
+                                                    fontWeight: FontWeight.w700,
+                                                    fontFeatures: const [
+                                                      FontFeature.tabularFigures(),
+                                                    ],
+                                                    color: const Color(
+                                                      0xFFFACC15,
+                                                    ),
+                                                  ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Flexible(
+                                              child: Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 8,
+                                                      vertical: 2,
+                                                    ),
+                                                decoration: BoxDecoration(
+                                                  color: Colors.white
+                                                      .withValues(alpha: 0.14),
+                                                  borderRadius:
+                                                      BorderRadius.circular(10),
+                                                ),
+                                                child: Text(
+                                                  profile.statusVerifikasi,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .labelSmall
+                                                      ?.copyWith(
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        color: const Color(
+                                                          0xFFE8F1FB,
+                                                        ),
+                                                      ),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Positioned(
+                  left: 18,
+                  right: 18,
+                  bottom: -36,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    decoration: BoxDecoration(
+                      color: scheme.surface,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: semantic.border),
+                      boxShadow: AppTheme.cardShadow(
+                        context,
+                        alpha: 0.09,
+                        blur: 20,
+                        offsetY: 8,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        _ProfileStatColumn(
+                          value: '$_jualCount',
+                          label: 'Dijual',
+                        ),
+                        Container(width: 1, height: 34, color: semantic.border),
+                        _ProfileStatColumn(
+                          value: '$_donasiCount',
+                          label: 'Donasi',
+                        ),
+                        Container(width: 1, height: 34, color: semantic.border),
+                        _ProfileStatColumn(
+                          value: '${widget.wishlistIds.length}',
+                          label: 'Wishlist',
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 52),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Card(
+                    child: Column(
+                      children: [
+                        ListTile(
+                          leading: _ProfileIconBox(
+                            icon: Icons.email_outlined,
+                            semantic: semantic,
+                          ),
+                          title: Text(
+                            'Email',
+                            style: Theme.of(context).textTheme.labelSmall,
+                          ),
+                          subtitle: Text(
+                            profile.email,
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                        ),
+                        Divider(height: 1, indent: 70, color: semantic.border),
+                        ListTile(
+                          leading: _ProfileIconBox(
+                            icon: Icons.phone_outlined,
+                            semantic: semantic,
+                          ),
+                          title: Text(
+                            'Nomor Telepon',
+                            style: Theme.of(context).textTheme.labelSmall,
+                          ),
+                          subtitle: Text(
+                            profile.telepon,
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+
+                  // AKTIVITAS & PUSAT PENJUAL
+                  ScrollFadeIn(
+                    child: Card(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.storefront_rounded,
+                                  color: semantic.navy,
+                                ),
+                                const SizedBox(width: 10),
+                                Text(
+                                  'Aktivitas Saya',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleMedium,
                                 ),
                               ],
                             ),
-                          ],
-                        ),
+                          ),
+                          ListTile(
+                            leading: _ProfileIconBox(
+                              icon: Icons.menu_book_rounded,
+                              semantic: semantic,
+                            ),
+                            title: Text(
+                              'Daftar Buku Saya',
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                            subtitle: Text(
+                              'Kelola buku dijual & donasi Anda',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            trailing: Icon(
+                              Icons.chevron_right_rounded,
+                              color: semantic.textMuted,
+                            ),
+                            onTap: () async {
+                              await Navigator.of(context).push<void>(
+                                MaterialPageRoute(
+                                  builder: (_) => AktivitasScreen(
+                                    repository: widget.repository,
+                                    profile: profile,
+                                    wishlistIds: widget.wishlistIds,
+                                    onToggleWishlist: widget.onToggleWishlist,
+                                    onDataMutated: widget.onDataMutated,
+                                    initialTabIndex: 0,
+                                  ),
+                                ),
+                              );
+                              _loadStats();
+                            },
+                          ),
+                          Divider(
+                            height: 1,
+                            indent: 70,
+                            color: semantic.border,
+                          ),
+                          ListTile(
+                            leading: _ProfileIconBox(
+                              icon: Icons.shopping_bag_outlined,
+                              semantic: semantic,
+                            ),
+                            title: Text(
+                              'Buku Dibeli & Ulasan',
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                            subtitle: Text(
+                              'Pantau pembelian, donasi, dan beri rating penjual',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            trailing: Icon(
+                              Icons.chevron_right_rounded,
+                              color: semantic.textMuted,
+                            ),
+                            onTap: () async {
+                              await Navigator.of(context).push<void>(
+                                MaterialPageRoute(
+                                  builder: (_) => AktivitasScreen(
+                                    repository: widget.repository,
+                                    profile: profile,
+                                    wishlistIds: widget.wishlistIds,
+                                    onToggleWishlist: widget.onToggleWishlist,
+                                    onDataMutated: widget.onDataMutated,
+                                    initialTabIndex: 2,
+                                  ),
+                                ),
+                              );
+                              _loadStats();
+                            },
+                          ),
+                          Divider(
+                            height: 1,
+                            indent: 70,
+                            color: semantic.border,
+                          ),
+                          ListTile(
+                            leading: _ProfileIconBox(
+                              icon: Icons.receipt_long_outlined,
+                              semantic: semantic,
+                            ),
+                            title: Text(
+                              'Pengajuan & Pesanan Masuk',
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                            subtitle: Text(
+                              'Konfirmasi atau selesaikan pesanan pembeli',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            trailing: Icon(
+                              Icons.chevron_right_rounded,
+                              color: semantic.textMuted,
+                            ),
+                            onTap: () async {
+                              await Navigator.of(context).push<void>(
+                                MaterialPageRoute(
+                                  builder: (_) => AktivitasScreen(
+                                    repository: widget.repository,
+                                    profile: profile,
+                                    wishlistIds: widget.wishlistIds,
+                                    onToggleWishlist: widget.onToggleWishlist,
+                                    onDataMutated: widget.onDataMutated,
+                                    initialTabIndex: 3,
+                                  ),
+                                ),
+                              );
+                              _loadStats();
+                            },
+                          ),
+                          Divider(
+                            height: 1,
+                            indent: 70,
+                            color: semantic.border,
+                          ),
+                          ListTile(
+                            leading: _ProfileIconBox(
+                              icon: Icons.inventory_2_outlined,
+                              semantic: semantic,
+                            ),
+                            title: Text(
+                              'Kelola Stok',
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                            subtitle: Text(
+                              'Atur jumlah persediaan buku',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            trailing: Icon(
+                              Icons.chevron_right_rounded,
+                              color: semantic.textMuted,
+                            ),
+                            onTap: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => StokBukuScreen(
+                                    repository: widget.repository,
+                                    onDataMutated: widget.onDataMutated,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
                       ),
                     ),
-                  ],
-                ),
-              ),
-              Positioned(
-                left: 18,
-                right: 18,
-                bottom: -36,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  decoration: BoxDecoration(
-                    color: scheme.surface,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: semantic.border),
-                    boxShadow: isDark
-                        ? null
-                        : [
-                            BoxShadow(
-                              color: const Color(
-                                0xFF0B2245,
-                              ).withValues(alpha: 0.09),
-                              blurRadius: 20,
-                              offset: const Offset(0, 8),
-                            ),
-                          ],
                   ),
-                  child: Row(
-                    children: [
-                      _ProfileStatColumn(value: '$_jualCount', label: 'Dijual'),
-                      Container(width: 1, height: 34, color: semantic.border),
-                      _ProfileStatColumn(
-                        value: '$_donasiCount',
-                        label: 'Donasi',
-                      ),
-                      Container(width: 1, height: 34, color: semantic.border),
-                      _ProfileStatColumn(
-                        value: '${widget.wishlistIds.length}',
-                        label: 'Wishlist',
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 52),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Card(
-                  child: Column(
-                    children: [
-                      ListTile(
-                        leading: _ProfileIconBox(
-                          icon: Icons.email_outlined,
-                          semantic: semantic,
-                        ),
-                        title: Text(
-                          'Email',
-                          style: Theme.of(context).textTheme.labelSmall,
-                        ),
-                        subtitle: Text(
-                          profile.email,
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                      ),
-                      Divider(height: 1, indent: 70, color: semantic.border),
-                      ListTile(
-                        leading: _ProfileIconBox(
-                          icon: Icons.phone_outlined,
-                          semantic: semantic,
-                        ),
-                        title: Text(
-                          'Nomor Telepon',
-                          style: Theme.of(context).textTheme.labelSmall,
-                        ),
-                        subtitle: Text(
-                          profile.telepon,
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
 
-                // PUSAT PENJUAL
-                Card(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                        child: Row(
-                          children: [
-                            Icon(Icons.storefront_rounded, color: semantic.navy),
-                            const SizedBox(width: 10),
-                            Text(
-                              'Pusat Penjual',
-                              style: Theme.of(context).textTheme.titleMedium,
+                  const SizedBox(height: 14),
+
+                  // PENGATURAN AKUN
+                  ScrollFadeIn(
+                    child: Card(
+                      child: Column(
+                        children: [
+                          ListTile(
+                            leading: _ProfileIconBox(
+                              icon: Icons.favorite_border_rounded,
+                              semantic: semantic,
                             ),
-                          ],
-                        ),
-                      ),
-                      ListTile(
-                        leading: _ProfileIconBox(
-                          icon: Icons.menu_book_rounded,
-                          semantic: semantic,
-                        ),
-                        title: Text(
-                          'Daftar Buku Saya',
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                        subtitle: Text(
-                          'Tambah, edit, dan hapus buku',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        trailing: Icon(
-                          Icons.chevron_right_rounded,
-                          color: semantic.textMuted,
-                        ),
-                        onTap: () async {
-                          await Navigator.of(context).push<void>(
-                            MaterialPageRoute(
-                              builder: (_) => MyBooksScreen(
-                                repository: widget.repository,
-                                profile: profile,
-                                wishlistIds: widget.wishlistIds,
-                                onToggleWishlist: widget.onToggleWishlist,
-                                onDataMutated: widget.onDataMutated,
+                            title: Text(
+                              'Daftar Wishlist',
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                            subtitle: Text(
+                              '${widget.wishlistIds.length} buku tersimpan',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            trailing: Icon(
+                              Icons.chevron_right_rounded,
+                              color: semantic.textMuted,
+                            ),
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => WishlistScreen(
+                                  repository: widget.repository,
+                                  profile: profile,
+                                  wishlistIds: widget.wishlistIds,
+                                  onToggleWishlist: widget.onToggleWishlist,
+                                  onDataMutated: widget.onDataMutated,
+                                ),
                               ),
                             ),
-                          );
-                          _loadStats();
-                        },
-                      ),
-                      Divider(height: 1, indent: 70, color: semantic.border),
-                      ListTile(
-                        leading: _ProfileIconBox(
-                          icon: Icons.inventory_2_outlined,
-                          semantic: semantic,
-                        ),
-                        title: Text(
-                          'Kelola Stok',
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                        subtitle: Text(
-                          'Atur jumlah persediaan buku',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        trailing: Icon(
-                          Icons.chevron_right_rounded,
-                          color: semantic.textMuted,
-                        ),
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => StokBukuScreen(
-                                repository: widget.repository,
-                                onDataMutated: widget.onDataMutated,
+                          ),
+                          Divider(
+                            height: 1,
+                            indent: 70,
+                            color: semantic.border,
+                          ),
+                          ListTile(
+                            leading: _ProfileIconBox(
+                              icon: Icons.person_outline_rounded,
+                              semantic: semantic,
+                            ),
+                            title: Text(
+                              'Ubah Profil',
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                            subtitle: Text(
+                              'Perbarui nama, departemen, dan kontak',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            trailing: Icon(
+                              Icons.chevron_right_rounded,
+                              color: semantic.textMuted,
+                            ),
+                            onTap: _editProfileSheet,
+                          ),
+                          Divider(
+                            height: 1,
+                            indent: 70,
+                            color: semantic.border,
+                          ),
+                          ListTile(
+                            leading: _ProfileIconBox(
+                              icon: Icons.palette_outlined,
+                              semantic: semantic,
+                            ),
+                            title: Text(
+                              'Tema Tampilan',
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                            subtitle: Text(
+                              _themeLabel,
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            trailing: Icon(
+                              Icons.chevron_right_rounded,
+                              color: semantic.textMuted,
+                            ),
+                            onTap: _showThemeSheet,
+                          ),
+                          Divider(
+                            height: 1,
+                            indent: 70,
+                            color: semantic.border,
+                          ),
+                          ListTile(
+                            leading: _ProfileIconBox(
+                              icon: Icons.help_outline_rounded,
+                              semantic: semantic,
+                            ),
+                            title: Text(
+                              'Pusat Bantuan',
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                            subtitle: Text(
+                              'Panduan penggunaan dan FAQ MyITSBook',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            trailing: Icon(
+                              Icons.chevron_right_rounded,
+                              color: semantic.textMuted,
+                            ),
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const HelpCenterScreen(),
                               ),
                             ),
-                          );
-                        },
-                      ),
-                      Divider(height: 1, indent: 70, color: semantic.border),
-                      ListTile(
-                        leading: _ProfileIconBox(
-                          icon: Icons.receipt_long_outlined,
-                          semantic: semantic,
-                        ),
-                        title: Text(
-                          'Pesanan Masuk',
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                        subtitle: Text(
-                          'Lihat dan kelola pesanan pembeli',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        trailing: Icon(
-                          Icons.chevron_right_rounded,
-                          color: semantic.textMuted,
-                        ),
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => KelolaPesananScreen(
-                                repository: widget.repository,
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                      Divider(height: 1, indent: 70, color: semantic.border),
-                      ListTile(
-                        leading: _ProfileIconBox(
-                          icon: Icons.history_rounded,
-                          semantic: semantic,
-                        ),
-                        title: Text(
-                          'Riwayat Dijual & Donasi',
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                        subtitle: Text(
-                          'Lihat buku yang sudah terjual dan didonasikan',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        trailing: Icon(
-                          Icons.chevron_right_rounded,
-                          color: semantic.textMuted,
-                        ),
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => SalesHistoryScreen(
-                              repository: widget.repository,
-                              profile: profile,
-                              wishlistIds: widget.wishlistIds,
-                              onToggleWishlist: widget.onToggleWishlist,
-                              onDataMutated: widget.onDataMutated,
-                            ),
                           ),
-                        ),
+                        ],
                       ),
-                    ],
-                  ),
-                ),
-
-                const SizedBox(height: 14),
-
-                // PENGATURAN AKUN
-                Card(
-                  child: Column(
-                    children: [
-                      ListTile(
-                        leading: _ProfileIconBox(
-                          icon: Icons.favorite_border_rounded,
-                          semantic: semantic,
-                        ),
-                        title: Text(
-                          'Daftar Wishlist',
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                        subtitle: Text(
-                          '${widget.wishlistIds.length} buku tersimpan',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        trailing: Icon(
-                          Icons.chevron_right_rounded,
-                          color: semantic.textMuted,
-                        ),
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => WishlistScreen(
-                              repository: widget.repository,
-                              profile: profile,
-                              wishlistIds: widget.wishlistIds,
-                              onToggleWishlist: widget.onToggleWishlist,
-                              onDataMutated: widget.onDataMutated,
-                            ),
-                          ),
-                        ),
-                      ),
-                      Divider(height: 1, indent: 70, color: semantic.border),
-                      ListTile(
-                        leading: _ProfileIconBox(
-                          icon: Icons.person_outline_rounded,
-                          semantic: semantic,
-                        ),
-                        title: Text(
-                          'Ubah Profil',
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                        subtitle: Text(
-                          'Perbarui nama, departemen, dan kontak',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        trailing: Icon(
-                          Icons.chevron_right_rounded,
-                          color: semantic.textMuted,
-                        ),
-                        onTap: _editProfileSheet,
-                      ),
-                      Divider(height: 1, indent: 70, color: semantic.border),
-                      ListTile(
-                        leading: _ProfileIconBox(
-                          icon: Icons.palette_outlined,
-                          semantic: semantic,
-                        ),
-                        title: Text(
-                          'Tema Tampilan',
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                        subtitle: Text(
-                          _themeLabel,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        trailing: Icon(
-                          Icons.chevron_right_rounded,
-                          color: semantic.textMuted,
-                        ),
-                        onTap: _showThemeSheet,
-                      ),
-                      Divider(height: 1, indent: 70, color: semantic.border),
-                      ListTile(
-                        leading: _ProfileIconBox(
-                          icon: Icons.help_outline_rounded,
-                          semantic: semantic,
-                        ),
-                        title: Text(
-                          'Pusat Bantuan',
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                        subtitle: Text(
-                          'Panduan penggunaan dan FAQ MyITSBook',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        trailing: Icon(
-                          Icons.chevron_right_rounded,
-                          color: semantic.textMuted,
-                        ),
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => const HelpCenterScreen(),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                OutlinedButton.icon(
-                  onPressed: _confirmLogout,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: scheme.error,
-                    backgroundColor: scheme.error.withValues(alpha: 0.05),
-                    side: BorderSide(
-                      color: scheme.error.withValues(alpha: 0.25),
                     ),
                   ),
-                  icon: const Icon(Icons.logout_rounded, size: 19),
-                  label: const Text('Keluar Akun'),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'MyITSBook · Versi 1.0.0',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: semantic.textMuted,
+                  const SizedBox(height: 16),
+                  ScrollFadeIn(
+                    child: OutlinedButton.icon(
+                      onPressed: _confirmLogout,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: scheme.error,
+                        backgroundColor: scheme.error.withValues(alpha: 0.05),
+                        side: BorderSide(
+                          color: scheme.error.withValues(alpha: 0.25),
+                        ),
+                      ),
+                      icon: const Icon(Icons.logout_rounded, size: 19),
+                      label: const Text('Keluar Akun'),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 24),
-              ],
+                  const SizedBox(height: 16),
+                  Text(
+                    'MyITSBook · Versi 1.0.0',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.labelSmall
+                        ?.copyWith(color: semantic.textMuted),
+                  ),
+                  const SizedBox(height: 24),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -902,9 +967,8 @@ class _ProfileStatColumn extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             label,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: semantic.textMuted,
-            ),
+            style: Theme.of(context).textTheme.labelSmall
+                ?.copyWith(color: semantic.textMuted),
           ),
         ],
       ),

@@ -6,6 +6,9 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
     required this.navy,
     required this.navyDeep,
     required this.navyMid,
+    required this.heroStart,
+    required this.heroMid,
+    required this.heroEnd,
     required this.silverBlue,
     required this.silverGlow,
     required this.silverFrost,
@@ -22,6 +25,9 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
   final Color navy;
   final Color navyDeep;
   final Color navyMid;
+  final Color heroStart;
+  final Color heroMid;
+  final Color heroEnd;
   final Color silverBlue;
   final Color silverGlow;
   final Color silverFrost;
@@ -34,30 +40,36 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
   final Color subtleSurface;
   final Color textMuted;
 
-  Color get itsBlue => navy;
+  List<Color> get heroGradient => [heroStart, heroMid, heroEnd];
 
   static const AppSemanticColors light = AppSemanticColors(
     navy: Color(0xFF0B2245),
     navyDeep: Color(0xFF07162E),
-    navyMid: Color(0xFF173E73),
-    silverBlue: Color(0xFF4F83BE),
+    navyMid: Color(0xFF163B70),
+    heroStart: Color(0xFF07162E),
+    heroMid: Color(0xFF0D2852),
+    heroEnd: Color(0xFF1A447E),
+    silverBlue: Color(0xFF3E72AE),
     silverGlow: Color(0xFF9AC3EE),
-    silverFrost: Color(0xFFE8F1FB),
+    silverFrost: Color(0xFFEBF3FC),
     donation: Color(0xFF15803D),
     onDonation: Color(0xFFFFFFFF),
     donationContainer: Color(0xFFDCFCE7),
     warning: Color(0xFFB45309),
     warningContainer: Color(0xFFFEF3C7),
-    border: Color(0xFFDCE5F2),
-    subtleSurface: Color(0xFFEEF3FA),
-    textMuted: Color(0xFF5A6B84),
+    border: Color(0xFFDFE7F2),
+    subtleSurface: Color(0xFFEFF4FA),
+    textMuted: Color(0xFF576982),
   );
 
   static const AppSemanticColors dark = AppSemanticColors(
     navy: Color(0xFF8AB8E8),
     navyDeep: Color(0xFF060E1C),
-    navyMid: Color(0xFF142B50),
-    silverBlue: Color(0xFF7FAEE2),
+    navyMid: Color(0xFF152C52),
+    heroStart: Color(0xFF0A1830),
+    heroMid: Color(0xFF11284E),
+    heroEnd: Color(0xFF1C3F73),
+    silverBlue: Color(0xFF82B2E6),
     silverGlow: Color(0xFFB8D8F8),
     silverFrost: Color(0xFF162A4A),
     donation: Color(0xFF4ADE80),
@@ -65,9 +77,9 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
     donationContainer: Color(0xFF123724),
     warning: Color(0xFFFBBF24),
     warningContainer: Color(0xFF3F2A0C),
-    border: Color(0xFF213654),
-    subtleSurface: Color(0xFF15253E),
-    textMuted: Color(0xFF95AAC6),
+    border: Color(0xFF223656),
+    subtleSurface: Color(0xFF152540),
+    textMuted: Color(0xFF98ADC9),
   );
 
   static AppSemanticColors of(BuildContext context) {
@@ -79,6 +91,9 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
     Color? navy,
     Color? navyDeep,
     Color? navyMid,
+    Color? heroStart,
+    Color? heroMid,
+    Color? heroEnd,
     Color? silverBlue,
     Color? silverGlow,
     Color? silverFrost,
@@ -95,6 +110,9 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
       navy: navy ?? this.navy,
       navyDeep: navyDeep ?? this.navyDeep,
       navyMid: navyMid ?? this.navyMid,
+      heroStart: heroStart ?? this.heroStart,
+      heroMid: heroMid ?? this.heroMid,
+      heroEnd: heroEnd ?? this.heroEnd,
       silverBlue: silverBlue ?? this.silverBlue,
       silverGlow: silverGlow ?? this.silverGlow,
       silverFrost: silverFrost ?? this.silverFrost,
@@ -116,6 +134,9 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
       navy: Color.lerp(navy, other.navy, t) ?? navy,
       navyDeep: Color.lerp(navyDeep, other.navyDeep, t) ?? navyDeep,
       navyMid: Color.lerp(navyMid, other.navyMid, t) ?? navyMid,
+      heroStart: Color.lerp(heroStart, other.heroStart, t) ?? heroStart,
+      heroMid: Color.lerp(heroMid, other.heroMid, t) ?? heroMid,
+      heroEnd: Color.lerp(heroEnd, other.heroEnd, t) ?? heroEnd,
       silverBlue: Color.lerp(silverBlue, other.silverBlue, t) ?? silverBlue,
       silverGlow: Color.lerp(silverGlow, other.silverGlow, t) ?? silverGlow,
       silverFrost: Color.lerp(silverFrost, other.silverFrost, t) ?? silverFrost,
@@ -142,30 +163,67 @@ class AppTheme {
   static const String displayFont = 'Poppins';
   static const String bodyFont = 'Inter';
 
+  static TextStyle priceStyle(
+    BuildContext context, {
+    double fontSize = 15,
+    bool isDonation = false,
+    bool muted = false,
+  }) {
+    final semantic = AppSemanticColors.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    return TextStyle(
+      fontFamily: displayFont,
+      fontSize: fontSize,
+      fontWeight: FontWeight.w700,
+      letterSpacing: fontSize >= 20 ? -0.45 : -0.25,
+      height: 1.2,
+      fontFeatures: const [FontFeature.tabularFigures()],
+      color: muted
+          ? semantic.textMuted
+          : (isDonation ? semantic.donation : scheme.primary),
+    );
+  }
+
+  static List<BoxShadow>? cardShadow(
+    BuildContext context, {
+    double alpha = 0.045,
+    double blur = 16,
+    double offsetY = 4,
+  }) {
+    if (Theme.of(context).brightness == Brightness.dark) return null;
+    return [
+      BoxShadow(
+        color: const Color(0xFF0B2245).withValues(alpha: alpha),
+        blurRadius: blur,
+        offset: Offset(0, offsetY),
+      ),
+    ];
+  }
+
   static ThemeData get light => _build(
     brightness: Brightness.light,
     semantic: AppSemanticColors.light,
     colorScheme: const ColorScheme.light(
       primary: Color(0xFF0B2245),
       onPrimary: Color(0xFFFFFFFF),
-      primaryContainer: Color(0xFFE8F1FB),
+      primaryContainer: Color(0xFFEBF3FC),
       onPrimaryContainer: Color(0xFF0B2245),
-      secondary: Color(0xFF4F83BE),
+      secondary: Color(0xFF3E72AE),
       onSecondary: Color(0xFFFFFFFF),
       secondaryContainer: Color(0xFFDCFCE7),
       onSecondaryContainer: Color(0xFF052E16),
       surface: Color(0xFFFFFFFF),
-      onSurface: Color(0xFF0F1D36),
+      onSurface: Color(0xFF0D1B32),
       surfaceContainerLowest: Color(0xFFFFFFFF),
-      surfaceContainerLow: Color(0xFFF4F7FC),
-      surfaceContainer: Color(0xFFEEF3FA),
-      surfaceContainerHigh: Color(0xFFE2EBF6),
+      surfaceContainerLow: Color(0xFFF6F8FC),
+      surfaceContainer: Color(0xFFEFF4FA),
+      surfaceContainerHigh: Color(0xFFE3ECF7),
       outline: Color(0xFFC8D5E6),
-      outlineVariant: Color(0xFFDCE5F2),
+      outlineVariant: Color(0xFFDFE7F2),
       error: Color(0xFFDC2626),
       onError: Color(0xFFFFFFFF),
     ),
-    scaffoldBg: const Color(0xFFF4F7FC),
+    scaffoldBg: const Color(0xFFF6F8FC),
   );
 
   static ThemeData get dark => _build(
@@ -180,18 +238,18 @@ class AppTheme {
       onSecondary: Color(0xFF052E16),
       secondaryContainer: Color(0xFF123724),
       onSecondaryContainer: Color(0xFFDCFCE7),
-      surface: Color(0xFF0F1D33),
+      surface: Color(0xFF0F1C31),
       onSurface: Color(0xFFF1F5FA),
-      surfaceContainerLowest: Color(0xFF081120),
-      surfaceContainerLow: Color(0xFF0D192D),
-      surfaceContainer: Color(0xFF15253E),
+      surfaceContainerLowest: Color(0xFF07101E),
+      surfaceContainerLow: Color(0xFF0C182B),
+      surfaceContainer: Color(0xFF152540),
       surfaceContainerHigh: Color(0xFF1E3354),
       outline: Color(0xFF395073),
-      outlineVariant: Color(0xFF213654),
+      outlineVariant: Color(0xFF223656),
       error: Color(0xFFF87171),
       onError: Color(0xFF450A0A),
     ),
-    scaffoldBg: const Color(0xFF081120),
+    scaffoldBg: const Color(0xFF07101E),
   );
 
   static TextTheme _textTheme(
@@ -199,22 +257,22 @@ class AppTheme {
     Color muted, {
     required bool isDark,
   }) {
-    final bodyTrack = isDark ? 0.1 : 0.0;
+    final bodyTrack = isDark ? 0.08 : 0.0;
     final bodyHeight = isDark ? 1.54 : 1.48;
 
     return TextTheme(
       displaySmall: TextStyle(
         fontFamily: displayFont,
-        fontSize: 25,
+        fontSize: 26,
         fontWeight: FontWeight.w400,
-        letterSpacing: -0.6,
-        height: 1.22,
+        letterSpacing: -0.65,
+        height: 1.2,
         color: onSurface,
       ),
       headlineMedium: TextStyle(
         fontFamily: displayFont,
         fontSize: 24,
-        fontWeight: FontWeight.w600,
+        fontWeight: FontWeight.w700,
         letterSpacing: -0.5,
         height: 1.22,
         color: onSurface,
@@ -224,12 +282,12 @@ class AppTheme {
         fontSize: 20,
         fontWeight: FontWeight.w600,
         letterSpacing: -0.35,
-        height: 1.26,
+        height: 1.25,
         color: onSurface,
       ),
       titleLarge: TextStyle(
         fontFamily: displayFont,
-        fontSize: 17.5,
+        fontSize: 18,
         fontWeight: FontWeight.w600,
         letterSpacing: -0.25,
         height: 1.28,
@@ -237,18 +295,18 @@ class AppTheme {
       ),
       titleMedium: TextStyle(
         fontFamily: displayFont,
-        fontSize: 15.5,
+        fontSize: 16,
         fontWeight: FontWeight.w600,
         letterSpacing: -0.2,
-        height: 1.32,
+        height: 1.3,
         color: onSurface,
       ),
       titleSmall: TextStyle(
         fontFamily: bodyFont,
-        fontSize: 13.5,
-        fontWeight: FontWeight.w500,
-        letterSpacing: bodyTrack,
-        height: 1.34,
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        letterSpacing: -0.1,
+        height: 1.35,
         color: onSurface,
       ),
       bodyLarge: TextStyle(
@@ -269,7 +327,7 @@ class AppTheme {
       ),
       bodySmall: TextStyle(
         fontFamily: bodyFont,
-        fontSize: 12.5,
+        fontSize: 12,
         fontWeight: FontWeight.w400,
         letterSpacing: bodyTrack,
         height: 1.44,
@@ -277,21 +335,23 @@ class AppTheme {
       ),
       labelLarge: TextStyle(
         fontFamily: bodyFont,
-        fontSize: 13.5,
+        fontSize: 14,
         fontWeight: FontWeight.w600,
-        letterSpacing: -0.05,
+        letterSpacing: 0,
         color: onSurface,
       ),
       labelMedium: TextStyle(
         fontFamily: bodyFont,
         fontSize: 12,
         fontWeight: FontWeight.w500,
+        letterSpacing: 0.1,
         color: onSurface,
       ),
       labelSmall: TextStyle(
         fontFamily: bodyFont,
         fontSize: 11,
-        fontWeight: FontWeight.w400,
+        fontWeight: FontWeight.w500,
+        letterSpacing: 0.15,
         color: muted,
       ),
     );
@@ -319,6 +379,17 @@ class AppTheme {
       scaffoldBackgroundColor: scaffoldBg,
       textTheme: textTheme,
       extensions: [semantic],
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: colorScheme.primary,
+        selectionColor: semantic.silverBlue.withValues(alpha: 0.24),
+        selectionHandleColor: colorScheme.primary,
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          tapTargetSize: MaterialTapTargetSize.padded,
+        ),
+      ),
       appBarTheme: AppBarTheme(
         backgroundColor: scaffoldBg,
         foregroundColor: colorScheme.onSurface,
@@ -328,9 +399,9 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         titleTextStyle: TextStyle(
           fontFamily: displayFont,
-          fontSize: 16.5,
+          fontSize: 17,
           fontWeight: FontWeight.w600,
-          letterSpacing: -0.2,
+          letterSpacing: -0.25,
           color: colorScheme.onSurface,
         ),
       ),
@@ -347,9 +418,9 @@ class AppTheme {
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: colorScheme.surface,
         surfaceTintColor: Colors.transparent,
-        modalBarrierColor: const Color(0xFF07162E).withValues(alpha: 0.52),
+        modalBarrierColor: const Color(0xFF07162E).withValues(alpha: 0.54),
         dragHandleColor: semantic.border,
-        dragHandleSize: const Size(44, 4.5),
+        dragHandleSize: const Size(40, 4),
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
@@ -360,15 +431,18 @@ class AppTheme {
         hintStyle: TextStyle(
           fontFamily: bodyFont,
           fontSize: 14,
-          color: semantic.textMuted.withValues(alpha: 0.8),
+          color: semantic.textMuted.withValues(alpha: 0.78),
         ),
         labelStyle: TextStyle(
           fontFamily: bodyFont,
-          fontSize: 13.5,
+          fontSize: 14,
           fontWeight: FontWeight.w500,
           color: semantic.textMuted,
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 15,
+        ),
         border: OutlineInputBorder(
           borderRadius: radius,
           borderSide: BorderSide(color: semantic.border),
@@ -379,7 +453,7 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: radius,
-          borderSide: BorderSide(color: colorScheme.primary, width: 1.8),
+          borderSide: BorderSide(color: colorScheme.primary, width: 1.6),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: radius,
@@ -398,19 +472,19 @@ class AppTheme {
             fontFamily: bodyFont,
             fontWeight: FontWeight.w600,
             fontSize: 14,
-            letterSpacing: -0.1,
+            letterSpacing: -0.05,
           ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(48, 50),
-          side: BorderSide(color: semantic.border, width: 1.2),
+          side: BorderSide(color: semantic.border, width: 1.1),
           shape: RoundedRectangleBorder(borderRadius: radius),
           textStyle: const TextStyle(
             fontFamily: bodyFont,
-            fontWeight: FontWeight.w500,
-            fontSize: 13.5,
+            fontWeight: FontWeight.w600,
+            fontSize: 14,
           ),
         ),
       ),
@@ -419,7 +493,7 @@ class AppTheme {
           minimumSize: const Size(48, 48),
           textStyle: const TextStyle(
             fontFamily: bodyFont,
-            fontWeight: FontWeight.w500,
+            fontWeight: FontWeight.w600,
             fontSize: 13,
           ),
         ),
@@ -430,13 +504,13 @@ class AppTheme {
         checkmarkColor: colorScheme.onPrimary,
         labelStyle: TextStyle(
           fontFamily: bodyFont,
-          fontSize: 12.5,
+          fontSize: 12,
           fontWeight: FontWeight.w500,
           color: colorScheme.onSurface,
         ),
         secondaryLabelStyle: TextStyle(
           fontFamily: bodyFont,
-          fontSize: 12.5,
+          fontSize: 12,
           fontWeight: FontWeight.w600,
           color: colorScheme.onPrimary,
         ),
@@ -445,13 +519,13 @@ class AppTheme {
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: brightness == Brightness.dark
+        backgroundColor: isDark
             ? const Color(0xFF1E3354)
             : const Color(0xFF0B2245),
         contentTextStyle: const TextStyle(
           fontFamily: bodyFont,
           color: Colors.white,
-          fontSize: 13.5,
+          fontSize: 14,
         ),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),

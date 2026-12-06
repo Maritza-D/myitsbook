@@ -358,10 +358,7 @@ class SellerReview {
 }
 
 // Riwayat transaksi dan donasi
-enum HistoryType {
-  transaction,
-  donation,
-}
+enum HistoryType { transaction, donation }
 
 class HistoryItem {
   final String id;
@@ -370,10 +367,16 @@ class HistoryItem {
   final String category;
   final String coverUrl;
   final String otherUserName;
+  final String? otherUserId;
+  final String? conversationId;
   final String role;
   final int price;
   final HistoryType type;
   final String status;
+  final String paymentMethod;
+  final String handoverLocation;
+  final String? note;
+  final bool isIncoming;
   final DateTime createdAt;
 
   const HistoryItem({
@@ -383,10 +386,38 @@ class HistoryItem {
     required this.category,
     required this.coverUrl,
     required this.otherUserName,
+    this.otherUserId,
+    this.conversationId,
     required this.role,
     required this.price,
     required this.type,
     required this.status,
+    this.paymentMethod = 'COD',
+    this.handoverLocation = '',
+    this.note,
+    this.isIncoming = false,
     required this.createdAt,
   });
+
+  HistoryItem copyWith({String? status}) {
+    return HistoryItem(
+      id: id,
+      bookId: bookId,
+      bookTitle: bookTitle,
+      category: category,
+      coverUrl: coverUrl,
+      otherUserName: otherUserName,
+      otherUserId: otherUserId,
+      conversationId: conversationId,
+      role: role,
+      price: price,
+      type: type,
+      status: status ?? this.status,
+      paymentMethod: paymentMethod,
+      handoverLocation: handoverLocation,
+      note: note,
+      isIncoming: isIncoming,
+      createdAt: createdAt,
+    );
+  }
 }

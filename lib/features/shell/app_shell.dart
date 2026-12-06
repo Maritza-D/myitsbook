@@ -11,7 +11,6 @@ import 'package:myitsbook/features/catalog/catalog_screen.dart';
 import 'package:myitsbook/features/chat/conversations_screen.dart';
 import 'package:myitsbook/features/home/home_screen.dart';
 import 'package:myitsbook/features/profile/profile_screen.dart';
-import 'package:myitsbook/features/history/riwayat_screen.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({
@@ -135,7 +134,7 @@ class _AppShellState extends State<AppShell> {
       builder: (ctx) {
         final semantic = AppSemanticColors.of(ctx);
         final scheme = Theme.of(ctx).colorScheme;
-        return Padding(
+        return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(22, 4, 22, 22),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -228,12 +227,6 @@ class _AppShellState extends State<AppShell> {
             profile: widget.profile,
             onDataMutated: () => setState(() => _refreshTick++),
           ),
-        );
-
-      case 3:
-        return KeyedSubtree(
-          key: const ValueKey('tab-history'),
-          child: RiwayatScreen(repository: widget.repository),
         );
 
       default:
@@ -374,116 +367,123 @@ class _FloatingMidnightDock extends StatelessWidget {
     final semantic = AppSemanticColors.of(context);
     final scheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final clampedScale = MediaQuery.textScalerOf(context)
+        .scale(1.0)
+        .clamp(1.0, 1.2);
 
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
-        child: Container(
-          height: 68,
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          decoration: BoxDecoration(
-            color: scheme.surface.withValues(alpha: isDark ? 0.96 : 0.98),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(
-              color: isDark
-                  ? semantic.silverBlue.withValues(alpha: 0.22)
-                  : semantic.border,
-              width: 1,
+    return MediaQuery(
+      data: MediaQuery.of(context)
+          .copyWith(textScaler: TextScaler.linear(clampedScale)),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(24),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF07162E)
+                      .withValues(alpha: isDark ? 0.36 : 0.08),
+                  blurRadius: 20,
+                  offset: const Offset(0, 6),
+                ),
+              ],
             ),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF07162E)
-                    .withValues(alpha: isDark ? 0.45 : 0.10),
-                blurRadius: 24,
-                offset: const Offset(0, 8),
+            child: Material(
+              color: scheme.surface.withValues(alpha: isDark ? 0.96 : 0.99),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+                side: BorderSide(
+                  color: isDark
+                      ? semantic.silverBlue.withValues(alpha: 0.2)
+                      : semantic.border,
+                ),
               ),
-            ],
-          ),
-          child: Row(
-            children: [
-              _DockTabItem(
-                icon: Icons.home_outlined,
-                selectedIcon: Icons.home_rounded,
-                label: 'Beranda',
-                selected: selectedIndex == 0,
-                onTap: () => onSelected(0),
-              ),
-              _DockTabItem(
-                icon: Icons.grid_view_outlined,
-                selectedIcon: Icons.grid_view_rounded,
-                label: 'Kategori',
-                selected: selectedIndex == 1,
-                onTap: () => onSelected(1),
-              ),
-              Expanded(
-                child: InkWell(
-                  onTap: () => onSelected(2),
-                  borderRadius: BorderRadius.circular(18),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
+              clipBehavior: Clip.antiAlias,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 64),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 6,
+                  ),
+                  child: Row(
                     children: [
-                      Container(
-                        width: 46,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: isDark
-                                ? [scheme.primary, semantic.silverBlue]
-                                : [semantic.navyMid, semantic.navyDeep],
-                          ),
-                          borderRadius: BorderRadius.circular(15),
-                          border: Border.all(
-                            color: semantic.silverGlow.withValues(alpha: 0.4),
-                            width: 1,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: (isDark ? scheme.primary : semantic.navy)
-                                  .withValues(alpha: 0.34),
-                              blurRadius: 12,
-                              offset: const Offset(0, 4),
+                      _DockTabItem(
+                        icon: Icons.home_outlined,
+                        selectedIcon: Icons.home_rounded,
+                        label: 'Beranda',
+                        selected: selectedIndex == 0,
+                        onTap: () => onSelected(0),
+                      ),
+                      _DockTabItem(
+                        icon: Icons.grid_view_outlined,
+                        selectedIcon: Icons.grid_view_rounded,
+                        label: 'Kategori',
+                        selected: selectedIndex == 1,
+                        onTap: () => onSelected(1),
+                      ),
+                      Expanded(
+                        child: InkWell(
+                          onTap: () => onSelected(2),
+                          borderRadius: BorderRadius.circular(18),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Container(
+                                  width: 44,
+                                  height: 36,
+                                  decoration: BoxDecoration(
+                                    color: scheme.primary,
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  child: Icon(
+                                    Icons.add_rounded,
+                                    color: scheme.onPrimary,
+                                    size: 22,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  'Tambah',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.labelSmall
+                                      ?.copyWith(
+                                        fontWeight: FontWeight.w600,
+                                        color: scheme.primary,
+                                        height: 1.1,
+                                      ),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
-                        child: Icon(
-                          Icons.add_rounded,
-                          color: scheme.onPrimary,
-                          size: 24,
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 2.5),
-                      Text(
-                        'Tambah',
-                        style: TextStyle(
-                          fontFamily: AppTheme.bodyFont,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                          color: scheme.primary,
-                        ),
+                      _DockTabItem(
+                        icon: Icons.chat_bubble_outline_rounded,
+                        selectedIcon: Icons.chat_bubble_rounded,
+                        label: 'Pesan',
+                        badgeCount: unreadChatCount,
+                        selected: selectedIndex == 3,
+                        onTap: () => onSelected(3),
+                      ),
+                      _DockTabItem(
+                        icon: Icons.person_outline_rounded,
+                        selectedIcon: Icons.person_rounded,
+                        label: 'Profil',
+                        selected: selectedIndex == 4,
+                        onTap: () => onSelected(4),
                       ),
                     ],
                   ),
                 ),
               ),
-              _DockTabItem(
-                icon: Icons.chat_bubble_outline_rounded,
-                selectedIcon: Icons.chat_bubble_rounded,
-                label: 'Pesan',
-                badgeCount: unreadChatCount,
-                selected: selectedIndex == 3,
-                onTap: () => onSelected(3),
-              ),
-              _DockTabItem(
-                icon: Icons.person_outline_rounded,
-                selectedIcon: Icons.person_rounded,
-                label: 'Profil',
-                selected: selectedIndex == 4,
-                onTap: () => onSelected(4),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -518,9 +518,10 @@ class _DockTabItem extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(18),
-        child: SizedBox(
-          height: 58,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               AnimatedContainer(
@@ -545,16 +546,15 @@ class _DockTabItem extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 2.5),
+              const SizedBox(height: 3),
               Text(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: AppTheme.bodyFont,
-                  fontSize: 10,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                   color: color,
+                  height: 1.1,
                 ),
               ),
             ],

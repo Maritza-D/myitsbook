@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:myitsbook/core/utils/error_mapper.dart';
 import 'package:myitsbook/core/widgets/book_card.dart';
+import 'package:myitsbook/core/widgets/scroll_fade_in.dart';
 import 'package:myitsbook/core/widgets/state_views.dart';
 import 'package:myitsbook/data/models.dart';
 import 'package:myitsbook/data/repository.dart';
@@ -73,47 +74,50 @@ class _WishlistScreenState extends State<WishlistScreen> {
           ? const EmptyStateView(
               icon: Icons.favorite_border_rounded,
               title: 'Wishlist masih kosong',
-              subtitle:
-                  'Ketuk ikon hati pada kartu atau halaman detail buku untuk menyimpannya di sini.',
+              subtitle: 'Ketuk ikon hati pada kartu atau halaman detail buku untuk menyimpannya di sini.',
             )
           : RefreshIndicator(
               onRefresh: _load,
               child: GridView.builder(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(18),
                 itemCount: _items.length,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  crossAxisSpacing: 12,
-                  mainAxisSpacing: 12,
-                  childAspectRatio: 0.61,
-                ),
+                gridDelegate: bookGridDelegate(context),
                 itemBuilder: (_, idx) {
                   final book = _items[idx];
-                  return BookCard(
-                    book: book,
-                    heroPrefix: 'wish',
-                    isWishlisted: true,
-                    onToggleWishlist: () {
-                      widget.onToggleWishlist(book.id);
-                      setState(() => _items.removeWhere((b) => b.id == book.id));
-                    },
-                    onTap: () async {
-                      await Navigator.of(context).push<void>(
-                        MaterialPageRoute(
-                          builder: (_) => BookDetailScreen(
-                            repository: widget.repository,
-                            profile: widget.profile,
-                            bookId: book.id,
-                            initialBook: book,
-                            heroTag: 'wish-cover-${book.id}',
-                            isWishlisted: widget.wishlistIds.contains(book.id),
-                            onToggleWishlist: () => widget.onToggleWishlist(book.id),
-                            onBookChanged: widget.onDataMutated,
+                  return ScrollFadeIn(
+                    key: ValueKey('wish-${book.id}'),
+                    delay: Duration(milliseconds: (idx % 2) * 75),
+                    child: BookCard(
+                      book: book,
+                      heroPrefix: 'wish',
+                      isWishlisted: true,
+                      onToggleWishlist: () {
+                        widget.onToggleWishlist(book.id);
+                        setState(
+                          () => _items.removeWhere((b) => b.id == book.id),
+                        );
+                      },
+                      onTap: () async {
+                        await Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => BookDetailScreen(
+                              repository: widget.repository,
+                              profile: widget.profile,
+                              bookId: book.id,
+                              initialBook: book,
+                              heroTag: 'wish-cover-${book.id}',
+                              isWishlisted: widget.wishlistIds.contains(
+                                book.id,
+                              ),
+                              onToggleWishlist: () =>
+                                  widget.onToggleWishlist(book.id),
+                              onBookChanged: widget.onDataMutated,
+                            ),
                           ),
-                        ),
-                      );
-                      _load();
-                    },
+                        );
+                        _load();
+                      },
+                    ),
                   );
                 },
               ),

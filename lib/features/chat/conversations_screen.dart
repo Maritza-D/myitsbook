@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:myitsbook/core/theme/app_theme.dart';
 import 'package:myitsbook/core/utils/formatters.dart';
+import 'package:myitsbook/core/widgets/app_bottom_sheet.dart';
 import 'package:myitsbook/core/widgets/book_card.dart';
+import 'package:myitsbook/core/widgets/scroll_fade_in.dart';
 import 'package:myitsbook/core/widgets/state_views.dart';
 import 'package:myitsbook/data/models.dart';
 import 'package:myitsbook/data/repository.dart';
@@ -122,37 +124,42 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                         ),
                       ],
                       const SizedBox(height: 14),
-                      Row(
-                        children: [
-                          _UnderlineCountTab(
-                            label: 'Semua',
-                            count: all.length,
-                            selected: !_unreadOnly,
-                            onTap: () => setState(() => _unreadOnly = false),
-                          ),
-                          const SizedBox(width: 22),
-                          _UnderlineCountTab(
-                            label: 'Belum Dibaca',
-                            count: unreadConvCount,
-                            selected: _unreadOnly,
-                            onTap: () => setState(() => _unreadOnly = true),
-                          ),
-                        ],
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            _UnderlineCountTab(
+                              label: 'Semua',
+                              count: all.length,
+                              selected: !_unreadOnly,
+                              onTap: () => setState(() => _unreadOnly = false),
+                            ),
+                            const SizedBox(width: 22),
+                            _UnderlineCountTab(
+                              label: 'Belum Dibaca',
+                              count: unreadConvCount,
+                              selected: _unreadOnly,
+                              onTap: () => setState(() => _unreadOnly = true),
+                            ),
+                          ],
+                        ),
                       ),
                       const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          for (final r in _ChatRole.values)
-                            ChoiceChip(
-                              label: Text(
-                                r.label,
-                                style: const TextStyle(fontSize: 12),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            for (final r in _ChatRole.values) ...[
+                              AppChoicePill(
+                                label: r.label,
+                                selected: _role == r,
+                                tonal: true,
+                                onTap: () => setState(() => _role = r),
                               ),
-                              selected: _role == r,
-                              onSelected: (_) => setState(() => _role = r),
-                            ),
-                        ],
+                              const SizedBox(width: 8),
+                            ],
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -188,166 +195,177 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                           itemBuilder: (_, idx) {
                             final conv = filtered[idx];
                             final hasUnread = conv.unreadCount > 0;
-                            return InkWell(
-                              onTap: () => Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => ChatRoomScreen(
-                                    repository: widget.repository,
-                                    profile: widget.profile,
-                                    conversation: conv,
-                                    onBookStatusUpdated: widget.onDataMutated,
+                            return ScrollFadeIn(
+                              key: ValueKey('conv-${conv.id}'),
+                              delay: Duration(
+                                milliseconds: (idx * 45).clamp(0, 180),
+                              ),
+                              child: InkWell(
+                                onTap: () => Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => ChatRoomScreen(
+                                      repository: widget.repository,
+                                      profile: widget.profile,
+                                      conversation: conv,
+                                      onBookStatusUpdated: widget.onDataMutated,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 18,
-                                  vertical: 12,
-                                ),
-                                child: Row(
-                                  children: [
-                                    Stack(
-                                      children: [
-                                        SizedBox(
-                                          width: 54,
-                                          height: 54,
-                                          child: ClipRRect(
-                                            borderRadius: BorderRadius.circular(
-                                              16,
-                                            ),
-                                            child: BookCoverImage(
-                                              fotoUrl: conv.bookFotoUrl,
-                                              title: conv.bookTitle,
-                                            ),
-                                          ),
-                                        ),
-                                        if (hasUnread)
-                                          Positioned(
-                                            right: 0,
-                                            bottom: 0,
-                                            child: Container(
-                                              width: 13,
-                                              height: 13,
-                                              decoration: BoxDecoration(
-                                                color: semantic.donation,
-                                                shape: BoxShape.circle,
-                                                border: Border.all(
-                                                  color: scheme.surface,
-                                                  width: 2,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                    const SizedBox(width: 14),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 18,
+                                    vertical: 12,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Stack(
                                         children: [
-                                          Row(
-                                            children: [
-                                              Expanded(
-                                                child: Text(
-                                                  conv.otherUserName,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: Theme.of(context)
-                                                      .textTheme
-                                                      .titleSmall
-                                                      ?.copyWith(
-                                                        fontWeight: hasUnread
-                                                            ? FontWeight.w600
-                                                            : FontWeight.w500,
-                                                      ),
-                                                ),
+                                          SizedBox(
+                                            width: 54,
+                                            height: 54,
+                                            child: ClipRRect(
+                                              borderRadius:
+                                                  BorderRadius.circular(16),
+                                              child: BookCoverImage(
+                                                fotoUrl: conv.bookFotoUrl,
+                                                title: conv.bookTitle,
                                               ),
-                                              const SizedBox(width: 8),
-                                              Text(
-                                                formatRelativeTime(
-                                                  conv.updatedAt,
-                                                ),
-                                                style: Theme.of(context)
-                                                    .textTheme
-                                                    .labelSmall
-                                                    ?.copyWith(
-                                                      color: semantic.textMuted,
-                                                    ),
-                                              ),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            '${conv.sellerId == widget.profile.id ? 'Menjual' : 'Membeli'} · ${conv.bookTitle}',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w600,
-                                              color: semantic.silverBlue,
                                             ),
                                           ),
-                                          const SizedBox(height: 3),
-                                          Row(
-                                            children: [
-                                              Expanded(
-                                                child: Text(
-                                                  conv.lastMessage.isEmpty
-                                                      ? 'Belum ada pesan pada percakapan ini'
-                                                      : conv.lastMessage,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: Theme.of(context)
-                                                      .textTheme
-                                                      .bodySmall
-                                                      ?.copyWith(
-                                                        fontWeight: hasUnread
-                                                            ? FontWeight.w600
-                                                            : FontWeight.w400,
-                                                        color: hasUnread
-                                                            ? scheme.onSurface
-                                                            : semantic
-                                                                  .textMuted,
-                                                      ),
+                                          if (hasUnread)
+                                            Positioned(
+                                              right: 0,
+                                              bottom: 0,
+                                              child: Container(
+                                                width: 13,
+                                                height: 13,
+                                                decoration: BoxDecoration(
+                                                  color: semantic.donation,
+                                                  shape: BoxShape.circle,
+                                                  border: Border.all(
+                                                    color: scheme.surface,
+                                                    width: 2,
+                                                  ),
                                                 ),
                                               ),
-                                              if (hasUnread) ...[
-                                                const SizedBox(width: 10),
-                                                Container(
-                                                  constraints:
-                                                      const BoxConstraints(
-                                                        minWidth: 22,
-                                                        minHeight: 22,
-                                                      ),
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                        horizontal: 6,
-                                                      ),
-                                                  decoration: BoxDecoration(
-                                                    color: semantic.silverBlue,
-                                                    shape: BoxShape.circle,
-                                                  ),
-                                                  alignment: Alignment.center,
-                                                  child: Text(
-                                                    '${conv.unreadCount}',
-                                                    style: const TextStyle(
-                                                      color: Colors.white,
-                                                      fontSize: 11,
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ],
-                                          ),
+                                            ),
                                         ],
                                       ),
-                                    ),
-                                  ],
+                                      const SizedBox(width: 14),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              children: [
+                                                Expanded(
+                                                  child: Text(
+                                                    conv.otherUserName,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: Theme.of(context)
+                                                        .textTheme
+                                                        .titleSmall
+                                                        ?.copyWith(
+                                                          fontWeight: hasUnread
+                                                              ? FontWeight.w600
+                                                              : FontWeight.w500,
+                                                        ),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 8),
+                                                Text(
+                                                  formatRelativeTime(
+                                                    conv.updatedAt,
+                                                  ),
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .labelSmall
+                                                      ?.copyWith(
+                                                        color:
+                                                            semantic.textMuted,
+                                                      ),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              '${conv.sellerId == widget.profile.id ? 'Menjual' : 'Membeli'} · ${conv.bookTitle}',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .labelMedium
+                                                  ?.copyWith(
+                                                    fontWeight: FontWeight.w600,
+                                                    color: semantic.silverBlue,
+                                                  ),
+                                            ),
+                                            const SizedBox(height: 3),
+                                            Row(
+                                              children: [
+                                                Expanded(
+                                                  child: Text(
+                                                    conv.lastMessage.isEmpty
+                                                        ? 'Belum ada pesan pada percakapan ini'
+                                                        : conv.lastMessage,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: Theme.of(context)
+                                                        .textTheme
+                                                        .bodySmall
+                                                        ?.copyWith(
+                                                          fontWeight: hasUnread
+                                                              ? FontWeight.w600
+                                                              : FontWeight.w400,
+                                                          color: hasUnread
+                                                              ? scheme.onSurface
+                                                              : semantic
+                                                                    .textMuted,
+                                                        ),
+                                                  ),
+                                                ),
+                                                if (hasUnread) ...[
+                                                  const SizedBox(width: 10),
+                                                  Container(
+                                                    constraints:
+                                                        const BoxConstraints(
+                                                          minWidth: 22,
+                                                          minHeight: 22,
+                                                        ),
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 6,
+                                                        ),
+                                                    decoration: BoxDecoration(
+                                                      color:
+                                                          semantic.silverBlue,
+                                                      shape: BoxShape.circle,
+                                                    ),
+                                                    alignment: Alignment.center,
+                                                    child: Text(
+                                                      '${conv.unreadCount}',
+                                                      style: Theme.of(context)
+                                                          .textTheme
+                                                          .labelSmall
+                                                          ?.copyWith(
+                                                            color: Colors.white,
+                                                            fontWeight:
+                                                                FontWeight.w700,
+                                                          ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             );
@@ -402,10 +420,9 @@ class _UnderlineCountTab extends StatelessWidget {
               children: [
                 Text(
                   label,
-                  style: TextStyle(
-                    fontFamily: AppTheme.bodyFont,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
                     fontSize: 13.5,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                     color: selected ? scheme.primary : semantic.textMuted,
                   ),
                 ),
@@ -423,9 +440,9 @@ class _UnderlineCountTab extends StatelessWidget {
                   ),
                   child: Text(
                     '$count',
-                    style: TextStyle(
-                      fontSize: 11,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
                       fontWeight: FontWeight.w700,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                       color: selected ? scheme.primary : semantic.textMuted,
                     ),
                   ),

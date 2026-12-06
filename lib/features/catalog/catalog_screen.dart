@@ -4,6 +4,7 @@ import 'package:myitsbook/core/utils/error_mapper.dart';
 import 'package:myitsbook/core/utils/formatters.dart';
 import 'package:myitsbook/core/widgets/app_bottom_sheet.dart';
 import 'package:myitsbook/core/widgets/book_card.dart';
+import 'package:myitsbook/core/widgets/scroll_fade_in.dart';
 import 'package:myitsbook/core/widgets/state_views.dart';
 import 'package:myitsbook/data/models.dart';
 import 'package:myitsbook/data/repository.dart';
@@ -181,7 +182,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
     setState(() => _loadingMore = true);
     try {
       final nextPage = _page + 1;
-      final fetched = await widget.repository.fetchBooks(_buildFilter(nextPage));
+      final fetched = await widget.repository.fetchBooks(
+        _buildFilter(nextPage),
+      );
       if (!mounted) return;
       setState(() {
         _page = nextPage;
@@ -250,7 +253,6 @@ class _CatalogScreenState extends State<CatalogScreen> {
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
                           ),
-                          minimumSize: const Size(46, 46),
                         ),
                         icon: Badge(
                           isLabelVisible: _activeFilterCount > 0,
@@ -283,12 +285,11 @@ class _CatalogScreenState extends State<CatalogScreen> {
                     onChanged: (_) => setState(() {}),
                   ),
                   const SizedBox(height: 12),
-                  SizedBox(
-                    height: 40,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
                       children: [
-                        _CategoryPill(
+                        AppChoicePill(
                           label: 'Semua',
                           selected: _category == null,
                           onTap: () {
@@ -298,7 +299,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                         ),
                         const SizedBox(width: 8),
                         for (final cat in kBookCategories) ...[
-                          _CategoryPill(
+                          AppChoicePill(
                             label: cat == 'Buku Kuliah' ? 'Buku' : cat,
                             selected: _category == cat,
                             onTap: () {
@@ -318,11 +319,30 @@ class _CatalogScreenState extends State<CatalogScreen> {
                     children: [
                       Text(
                         '${_items.length} buku ditemukan',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: semantic.textMuted,
-                          fontWeight: FontWeight.w500,
-                        ),
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(fontWeight: FontWeight.w500),
                       ),
+                      if (_activeFilterCount > 0) ...[
+                        const SizedBox(width: 8),
+                        InkWell(
+                          onTap: _resetFilters,
+                          borderRadius: BorderRadius.circular(8),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 4,
+                            ),
+                            child: Text(
+                              'Reset',
+                              style: Theme.of(context).textTheme.labelMedium
+                                  ?.copyWith(
+                                    color: semantic.silverBlue,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                            ),
+                          ),
+                        ),
+                      ],
                       const Spacer(),
                       InkWell(
                         onTap: _openFilterSheet,
@@ -330,19 +350,18 @@ class _CatalogScreenState extends State<CatalogScreen> {
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 6,
-                            vertical: 4,
+                            vertical: 6,
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
                                 _sort.label,
-                                style: TextStyle(
-                                  fontFamily: AppTheme.bodyFont,
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: scheme.primary,
-                                ),
+                                style: Theme.of(context).textTheme.labelMedium
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      color: scheme.primary,
+                                    ),
                               ),
                               const SizedBox(width: 2),
                               Icon(
@@ -371,8 +390,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   ? EmptyStateView(
                       icon: Icons.search_off_rounded,
                       title: 'Buku tidak ditemukan',
-                      subtitle:
-                          'Tidak ada buku yang cocok dengan kata kunci atau filter yang dipilih.',
+                      subtitle: 'Tidak ada buku yang cocok dengan kata kunci atau filter yang dipilih.',
                       actionLabel: 'Reset Filter',
                       onAction: _resetFilters,
                     )
@@ -382,13 +400,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                         controller: _scrollCtrl,
                         padding: const EdgeInsets.fromLTRB(18, 4, 18, 24),
                         itemCount: _items.length + (_loadingMore ? 2 : 0),
-                        gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 2,
-                              crossAxisSpacing: 12,
-                              mainAxisSpacing: 12,
-                              childAspectRatio: 0.61,
-                            ),
+                        gridDelegate: bookGridDelegate(context),
                         itemBuilder: (_, idx) {
                           if (idx >= _items.length) {
                             return Card(
@@ -396,80 +408,44 @@ class _CatalogScreenState extends State<CatalogScreen> {
                             );
                           }
                           final book = _items[idx];
-                          return BookCard(
-                            book: book,
-                            heroPrefix: 'catalog',
-                            isWishlisted: widget.wishlistIds.contains(book.id),
-                            onToggleWishlist: () =>
-                                widget.onToggleWishlist(book.id),
-                            onTap: () async {
-                              await Navigator.of(context).push<void>(
-                                MaterialPageRoute(
-                                  builder: (_) => BookDetailScreen(
-                                    repository: widget.repository,
-                                    profile: widget.profile,
-                                    bookId: book.id,
-                                    initialBook: book,
-                                    heroTag: 'catalog-cover-${book.id}',
-                                    isWishlisted: widget.wishlistIds.contains(
-                                      book.id,
+                          return ScrollFadeIn(
+                            key: ValueKey('cat-${book.id}'),
+                            delay: Duration(milliseconds: (idx % 2) * 75),
+                            child: BookCard(
+                              book: book,
+                              heroPrefix: 'catalog',
+                              isWishlisted: widget.wishlistIds.contains(
+                                book.id,
+                              ),
+                              onToggleWishlist: () =>
+                                  widget.onToggleWishlist(book.id),
+                              onTap: () async {
+                                await Navigator.of(context).push<void>(
+                                  MaterialPageRoute(
+                                    builder: (_) => BookDetailScreen(
+                                      repository: widget.repository,
+                                      profile: widget.profile,
+                                      bookId: book.id,
+                                      initialBook: book,
+                                      heroTag: 'catalog-cover-${book.id}',
+                                      isWishlisted: widget.wishlistIds.contains(
+                                        book.id,
+                                      ),
+                                      onToggleWishlist: () =>
+                                          widget.onToggleWishlist(book.id),
+                                      onBookChanged: widget.onDataMutated,
                                     ),
-                                    onToggleWishlist: () =>
-                                        widget.onToggleWishlist(book.id),
-                                    onBookChanged: widget.onDataMutated,
                                   ),
-                                ),
-                              );
-                              _reload();
-                            },
+                                );
+                                _reload();
+                              },
+                            ),
                           );
                         },
                       ),
                     ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _CategoryPill extends StatelessWidget {
-  const _CategoryPill({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final semantic = AppSemanticColors.of(context);
-    final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: selected ? scheme.primary : scheme.surface,
-      shape: StadiumBorder(
-        side: BorderSide(
-          color: selected ? scheme.primary : semantic.border,
-        ),
-      ),
-      child: InkWell(
-        onTap: onTap,
-        customBorder: const StadiumBorder(),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontFamily: AppTheme.bodyFont,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: selected ? scheme.onPrimary : semantic.textMuted,
-            ),
-          ),
         ),
       ),
     );

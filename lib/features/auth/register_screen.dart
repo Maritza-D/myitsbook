@@ -176,57 +176,74 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             ),
                           ),
                           const SizedBox(height: 14),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              final stack =
+                                  constraints.maxWidth < 310 ||
+                                  MediaQuery.textScalerOf(context).scale(1.0) >
+                                      1.25;
+                              final nrpField = Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'NRP',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall,
+                                  ),
+                                  const SizedBox(height: 7),
+                                  TextFormField(
+                                    controller: _nrpCtrl,
+                                    keyboardType: TextInputType.number,
+                                    textInputAction: TextInputAction.next,
+                                    validator: validateNrp,
+                                    decoration: const InputDecoration(
+                                      hintText: '50262...',
+                                    ),
+                                  ),
+                                ],
+                              );
+                              final jurusanField = Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Jurusan',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall,
+                                  ),
+                                  const SizedBox(height: 7),
+                                  TextFormField(
+                                    controller: _jurusanCtrl,
+                                    textInputAction: TextInputAction.next,
+                                    validator: (v) =>
+                                        validateRequired(v, 'Jurusan'),
+                                    decoration: const InputDecoration(
+                                      hintText: 'Sistem Informasi',
+                                    ),
+                                  ),
+                                ],
+                              );
+                              if (stack) {
+                                return Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
                                   children: [
-                                    Text(
-                                      'NRP',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleSmall,
-                                    ),
-                                    const SizedBox(height: 7),
-                                    TextFormField(
-                                      controller: _nrpCtrl,
-                                      keyboardType: TextInputType.number,
-                                      textInputAction: TextInputAction.next,
-                                      validator: validateNrp,
-                                      decoration: const InputDecoration(
-                                        hintText: '50262...',
-                                      ),
-                                    ),
+                                    nrpField,
+                                    const SizedBox(height: 14),
+                                    jurusanField,
                                   ],
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Jurusan',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleSmall,
-                                    ),
-                                    const SizedBox(height: 7),
-                                    TextFormField(
-                                      controller: _jurusanCtrl,
-                                      textInputAction: TextInputAction.next,
-                                      validator: (v) =>
-                                          validateRequired(v, 'Jurusan'),
-                                      decoration: const InputDecoration(
-                                        hintText: 'Sistem Informasi',
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
+                                );
+                              }
+                              return Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(child: nrpField),
+                                  const SizedBox(width: 12),
+                                  Expanded(child: jurusanField),
+                                ],
+                              );
+                            },
                           ),
                           const SizedBox(height: 14),
                           Text(
@@ -440,10 +457,9 @@ class _EmailVerificationSheetState extends State<_EmailVerificationSheet> {
   Widget build(BuildContext context) {
     final semantic = AppSemanticColors.of(context);
     final scheme = Theme.of(context).colorScheme;
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(22, 6, 22, 22 + bottomInset),
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(22, 6, 22, 22),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -550,6 +566,7 @@ class _EmailVerificationSheetState extends State<_EmailVerificationSheet> {
               _checkingLink
                   ? 'Memeriksa Status Verifikasi...'
                   : 'Sudah Klik Tautan di Gmail? Masuk Sekarang',
+              textAlign: TextAlign.center,
             ),
           ),
           const SizedBox(height: 6),

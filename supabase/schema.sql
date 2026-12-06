@@ -758,3 +758,238 @@ begin
   return new;
 end;
 $$;
+
+
+-- ============================================================================
+-- 9. CHECKOUT ORDERS, STOCK & SELLER ORDER STATUS SYNC
+-- ============================================================================
+
+alter table public.books
+  add column if not exists stok integer not null default 1 check (stok >= 0);
+
+alter table public.transactions
+  add column if not exists metode_pembayaran text not null default 'COD'
+    check (metode_pembayaran in ('QRIS', 'Transfer Bank', 'COD')),
+  add column if not exists lokasi_serah_terima text not null default '',
+  add column if not exists catatan text,
+  add column if not exists conversation_id uuid references public.conversations (id) on delete set null;
+
+alter table public.donations
+  add column if not exists lokasi_serah_terima text not null default '',
+  add column if not exists catatan text,
+  add column if not exists conversation_id uuid references public.conversations (id) on delete set null;
+
+create index if not exists idx_transactions_buyer_created on public.transactions (buyer_id, created_at desc);
+create index if not exists idx_transactions_seller_created on public.transactions (seller_id, created_at desc);
+create index if not exists idx_transactions_book_id on public.transactions (book_id);
+create index if not exists idx_donations_donor_created on public.donations (donor_id, created_at desc);
+create index if not exists idx_donations_receiver_created on public.donations (receiver_id, created_at desc);
+create index if not exists idx_donations_book_id on public.donations (book_id);
+
+create or replace function public.submit_checkout_order(
+  p_book_id uuid,
+  p_lokasi text,
+  p_metode_pembayaran text default 'COD',
+  p_catatan text default null,
+  p_pesan text default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_book public.books%rowtype;
+  v_conv_id uuid;
+  v_buyer_name text;
+  v_pesan text;
+  v_metode text := coalesce(nullif(btrim(p_metode_pembayaran), ''), 'COD');
+begin
+  if v_uid is null then
+    raise exception 'pengajuan_gagal: Silakan masuk terlebih dahulu.';
+  end if;
+  if char_length(btrim(coalesce(p_lokasi, ''))) < 2 then
+    raise exception 'pengajuan_gagal: Lokasi serah terima wajib diisi.';
+  end if;
+  if v_metode not in ('QRIS', 'Transfer Bank', 'COD') then
+    raise exception 'pengajuan_gagal: Metode pembayaran tidak valid.';
+  end if;
+
+  select * into v_book from public.books where id = p_book_id for update;
+  if not found then
+    raise exception 'pengajuan_gagal: Buku tidak ditemukan atau sudah dihapus.';
+  end if;
+  if v_book.seller_id = v_uid then
+    raise exception 'pengajuan_gagal: Anda tidak dapat mengajukan pembelian atas buku sendiri.';
+  end if;
+  if v_book.status <> 'tersedia' or v_book.stok <= 0 then
+    raise exception 'pengajuan_gagal: Buku ini sudah tidak tersedia.';
+  end if;
+
+  select nama into v_buyer_name from public.profiles where id = v_uid;
+
+  insert into public.conversations (buyer_id, seller_id, book_id)
+  values (v_uid, v_book.seller_id, v_book.id)
+  on conflict (buyer_id, seller_id, book_id) do nothing;
+
+  select c.id into v_conv_id
+  from public.conversations c
+  where c.buyer_id = v_uid and c.seller_id = v_book.seller_id and c.book_id = v_book.id;
+
+  v_pesan := coalesce(
+    nullif(btrim(p_pesan), ''),
+    'Halo, saya mengajukan ' ||
+      case when v_book.jenis_listing = 'donasi' then 'pengambilan donasi' else 'pembelian (' || v_metode || ')' end ||
+      ' buku "' || v_book.judul || '". Lokasi serah terima: ' || btrim(p_lokasi) || '.'
+  );
+
+  perform set_config('app.skip_message_notif', 'on', true);
+  insert into public.messages (conversation_id, sender_id, isi) values (v_conv_id, v_uid, v_pesan);
+  perform set_config('app.skip_message_notif', 'off', true);
+
+  if v_book.jenis_listing = 'donasi' then
+    insert into public.donations (book_id, donor_id, receiver_id, status, lokasi_serah_terima, catatan, conversation_id)
+    values (v_book.id, v_book.seller_id, v_uid, 'dalam_proses', btrim(p_lokasi), nullif(btrim(p_catatan), ''), v_conv_id);
+  else
+    insert into public.transactions (book_id, seller_id, buyer_id, price, status, metode_pembayaran, lokasi_serah_terima, catatan, conversation_id)
+    values (v_book.id, v_book.seller_id, v_uid, v_book.harga, 'dalam_proses', v_metode, btrim(p_lokasi), nullif(btrim(p_catatan), ''), v_conv_id);
+  end if;
+
+  perform set_config('app.skip_order_sync', 'on', true);
+  update public.books set status = 'dalam_proses' where id = v_book.id;
+  perform set_config('app.skip_order_sync', 'off', true);
+
+  insert into public.notifications (user_id, tipe, judul, isi, ref_id)
+  values (
+    v_book.seller_id,
+    'pengajuan',
+    case when v_book.jenis_listing = 'donasi' then 'Pengajuan Donasi Masuk' else 'Pesanan Pembelian Masuk' end,
+    coalesce(v_buyer_name, 'Seorang mahasiswa') ||
+      case when v_book.jenis_listing = 'donasi' then ' ingin mengambil donasi "' else ' mengajukan pembelian (' || v_metode || ') "' end ||
+      v_book.judul || '". Lokasi: ' || btrim(p_lokasi) || '.',
+    v_conv_id
+  );
+
+  return v_conv_id;
+end;
+$$;
+
+create or replace function public.submit_purchase_request(
+  p_book_id uuid,
+  p_lokasi text,
+  p_catatan text default null,
+  p_pesan text default null
+)
+returns uuid
+language sql
+security definer
+set search_path = public
+as $$
+  select public.submit_checkout_order(p_book_id, p_lokasi, 'COD', p_catatan, p_pesan);
+$$;
+
+create or replace function public.seller_update_transaction_status(
+  p_transaction_id uuid,
+  p_status text
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_tx public.transactions%rowtype;
+  v_book_title text;
+begin
+  if v_uid is null then raise exception 'Silakan masuk terlebih dahulu.'; end if;
+  if p_status not in ('selesai', 'dibatalkan') then raise exception 'Status pesanan tidak valid.'; end if;
+
+  select * into v_tx from public.transactions where id = p_transaction_id and seller_id = v_uid for update;
+  if not found then raise exception 'Pesanan tidak ditemukan atau bukan milik Anda.'; end if;
+  if v_tx.status <> 'dalam_proses' then raise exception 'Pesanan ini sudah diproses sebelumnya.'; end if;
+
+  select judul into v_book_title from public.books where id = v_tx.book_id;
+  update public.transactions
+  set status = p_status, completed_at = case when p_status = 'selesai' then now() else null end
+  where id = p_transaction_id;
+
+  perform set_config('app.skip_order_sync', 'on', true);
+  if p_status = 'selesai' then
+    update public.books set status = 'terjual', stok = greatest(stok - 1, 0) where id = v_tx.book_id;
+  else
+    update public.books set status = 'tersedia' where id = v_tx.book_id;
+  end if;
+  perform set_config('app.skip_order_sync', 'off', true);
+
+  insert into public.notifications (user_id, tipe, judul, isi, ref_id)
+  values (
+    v_tx.buyer_id,
+    'status_buku',
+    case when p_status = 'selesai' then 'Transaksi Selesai — Beri Rating' else 'Pengajuan Pembelian Dibatalkan' end,
+    case when p_status = 'selesai'
+      then 'Pembelian "' || coalesce(v_book_title, 'buku') || '" telah selesai. Beri rating & ulasan untuk penjual di Aktivitas Saya atau Chat.'
+      else 'Pengajuan pembelian "' || coalesce(v_book_title, 'buku') || '" dibatalkan oleh penjual.'
+    end,
+    coalesce(v_tx.conversation_id, v_tx.book_id)
+  );
+end;
+$$;
+
+create or replace function public.seller_update_donation_status(
+  p_donation_id uuid,
+  p_status text
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_don public.donations%rowtype;
+  v_book_title text;
+begin
+  if v_uid is null then raise exception 'Silakan masuk terlebih dahulu.'; end if;
+  if p_status not in ('selesai', 'dibatalkan') then raise exception 'Status donasi tidak valid.'; end if;
+
+  select * into v_don from public.donations where id = p_donation_id and donor_id = v_uid for update;
+  if not found then raise exception 'Pengajuan donasi tidak ditemukan atau bukan milik Anda.'; end if;
+  if v_don.status <> 'dalam_proses' then raise exception 'Pengajuan donasi ini sudah diproses sebelumnya.'; end if;
+
+  select judul into v_book_title from public.books where id = v_don.book_id;
+  update public.donations
+  set status = p_status, completed_at = case when p_status = 'selesai' then now() else null end
+  where id = p_donation_id;
+
+  perform set_config('app.skip_order_sync', 'on', true);
+  if p_status = 'selesai' then
+    update public.books set status = 'selesai', stok = greatest(stok - 1, 0) where id = v_don.book_id;
+  else
+    update public.books set status = 'tersedia' where id = v_don.book_id;
+  end if;
+  perform set_config('app.skip_order_sync', 'off', true);
+
+  insert into public.notifications (user_id, tipe, judul, isi, ref_id)
+  values (
+    v_don.receiver_id,
+    'status_buku',
+    case when p_status = 'selesai' then 'Donasi Selesai — Beri Rating' else 'Pengajuan Donasi Dibatalkan' end,
+    case when p_status = 'selesai'
+      then 'Donasi "' || coalesce(v_book_title, 'buku') || '" telah selesai. Beri rating & ulasan untuk donatur di Aktivitas Saya atau Chat.'
+      else 'Pengajuan donasi "' || coalesce(v_book_title, 'buku') || '" dibatalkan oleh donatur.'
+    end,
+    coalesce(v_don.conversation_id, v_don.book_id)
+  );
+end;
+$$;
+
+revoke all on function public.submit_checkout_order(uuid, text, text, text, text) from public, anon;
+grant execute on function public.submit_checkout_order(uuid, text, text, text, text) to authenticated;
+
+revoke all on function public.seller_update_transaction_status(uuid, text) from public, anon;
+grant execute on function public.seller_update_transaction_status(uuid, text) to authenticated;
+
+revoke all on function public.seller_update_donation_status(uuid, text) from public, anon;
+grant execute on function public.seller_update_donation_status(uuid, text) to authenticated;
