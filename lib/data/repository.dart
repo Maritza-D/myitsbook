@@ -1510,9 +1510,18 @@ class DemoRepository implements AppRepository {
     required HistoryType type,
     required String status,
   }) async {
+    if (!['selesai', 'dibatalkan'].contains(status)) {
+      throw Exception('Status pesanan tidak valid.');
+    }
+
     final idx = _history.indexWhere((h) => h.id == orderId);
     if (idx == -1) return;
+
     final item = _history[idx];
+
+    if (item.status != 'dalam_proses') {
+      throw Exception('Pesanan ini sudah diproses sebelumnya.');
+    }
     _history[idx] = item.copyWith(status: status);
     final bIdx = _books.indexWhere((b) => b.id == item.bookId);
     if (bIdx != -1) {
