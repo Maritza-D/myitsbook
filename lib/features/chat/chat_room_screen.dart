@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:myitsbook/core/theme/app_theme.dart';
 import 'package:myitsbook/core/utils/date_labels.dart';
 import 'package:myitsbook/core/utils/error_mapper.dart';
@@ -33,8 +34,12 @@ class ChatRoomScreen extends StatefulWidget {
 class _ChatRoomScreenState extends State<ChatRoomScreen> {
   final _msgCtrl = TextEditingController();
   final _scrollCtrl = ScrollController();
+  final _picker = ImagePicker();
+
   late BookStatus _bookStatus;
   bool _sending = false;
+  XFile? _pendingImage;
+  Uint8List? _pendingImageBytes;
 
   bool get _isSeller => widget.conversation.sellerId == widget.profile.id;
 
@@ -55,14 +60,142 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     super.dispose();
   }
 
+  Future<void> _showAttachmentOptions() async {
+    final source = await showAppBottomSheet<ImageSource>(
+      context: context,
+      builder: (ctx) {
+        final semantic = AppSemanticColors.of(ctx);
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Lampirkan Foto',
+                style: Theme.of(ctx).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                leading: Icon(
+                  Icons.photo_library_outlined,
+                  color: semantic.navy,
+                ),
+                title: const Text('Pilih dari Galeri'),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                onTap: () => Navigator.of(ctx).pop(ImageSource.gallery),
+              ),
+              ListTile(
+                leading: Icon(Icons.camera_alt_outlined, color: semantic.navy),
+                title: const Text('Ambil Foto Kamera'),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                onTap: () => Navigator.of(ctx).pop(ImageSource.camera),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+
+    if (source == null) return;
+    try {
+      final picked = await _picker.pickImage(
+        source: source,
+        maxWidth: 1280,
+        imageQuality: 80,
+      );
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      if (!mounted) return;
+      setState(() {
+        _pendingImage = picked;
+        _pendingImageBytes = bytes;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(mapAppError(e))));
+    }
+  }
+
+  void _clearPendingImage() {
+    setState(() {
+      _pendingImage = null;
+      _pendingImageBytes = null;
+    });
+  }
+
+  void _openImagePreview(String url) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog.fullscreen(
+        backgroundColor: Colors.black,
+        child: Stack(
+          children: [
+            Center(
+              child: InteractiveViewer(
+                minScale: 0.8,
+                maxScale: 4.0,
+                child: Image.network(url, fit: BoxFit.contain),
+              ),
+            ),
+            SafeArea(
+              child: Align(
+                alignment: Alignment.topRight,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: IconButton(
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.black54,
+                    ),
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      color: Colors.white,
+                      size: 26,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _send() async {
     final text = _msgCtrl.text.trim();
-    if (text.isEmpty || _sending) return;
+    final imageFile = _pendingImage;
+    final imageBytes = _pendingImageBytes;
+
+    if ((text.isEmpty && imageBytes == null) || _sending) return;
+
     HapticFeedback.lightImpact();
     setState(() => _sending = true);
     _msgCtrl.clear();
+    _clearPendingImage();
+
     try {
-      await widget.repository.sendMessage(widget.conversation.id, text);
+      String? uploadedUrl;
+      if (imageFile != null && imageBytes != null) {
+        uploadedUrl = await widget.repository.uploadChatImage(
+          conversationId: widget.conversation.id,
+          bytes: imageBytes,
+          fileName: imageFile.name,
+        );
+      }
+
+      await widget.repository.sendMessage(
+        widget.conversation.id,
+        text,
+        imageUrl: uploadedUrl,
+      );
+
       await Future<void>.delayed(const Duration(milliseconds: 80));
       if (_scrollCtrl.hasClients) {
         _scrollCtrl.animateTo(
@@ -74,6 +207,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     } catch (e) {
       if (!mounted) return;
       _msgCtrl.text = text;
+      setState(() {
+        _pendingImage = imageFile;
+        _pendingImageBytes = imageBytes;
+      });
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(mapAppError(e))));
     } finally {
@@ -153,7 +290,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       }
     } catch (e) {
       if (!mounted) return;
-
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(mapAppError(e))));
     }
@@ -390,7 +526,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                     child: Padding(
                       padding: const EdgeInsets.all(24),
                       child: Text(
-                        'Kirim pesan untuk menanyakan kondisi buku atau menyepakati lokasi serah terima di kampus ITS.',
+                        'Kirim pesan atau foto kondisi buku untuk menyepakati serah terima di kampus ITS.',
                         textAlign: TextAlign.center,
                         style: Theme.of(context).textTheme.bodyMedium
                             ?.copyWith(color: semantic.textMuted),
@@ -438,7 +574,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                           : Alignment.centerLeft,
                       child: Container(
                         margin: const EdgeInsets.only(bottom: 10),
-                        padding: const EdgeInsets.fromLTRB(14, 11, 14, 8),
+                        padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
                         constraints: BoxConstraints(
                           maxWidth: MediaQuery.sizeOf(context).width * 0.76,
                         ),
@@ -474,45 +610,93 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                                 ],
                         ),
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              msg.isi,
-                              style: Theme.of(context).textTheme.bodyMedium
-                                  ?.copyWith(
-                                    color: isMine
-                                        ? Colors.white
-                                        : scheme.onSurface,
-                                  ),
-                            ),
-                            const SizedBox(height: 5),
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  _formatClock(msg.createdAt),
-                                  style: Theme.of(context).textTheme.labelSmall
-                                      ?.copyWith(
-                                        fontSize: 10.5,
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures(),
-                                        ],
-                                        color: isMine
-                                            ? const Color(0xFFBFD7F2)
-                                            : semantic.textMuted,
+                            if (msg.hasImage) ...[
+                              GestureDetector(
+                                onTap: () => _openImagePreview(msg.imageUrl!),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxHeight: 220,
+                                      minWidth: 160,
+                                    ),
+                                    child: Image.network(
+                                      msg.imageUrl!,
+                                      fit: BoxFit.cover,
+                                      loadingBuilder: (_, child, progress) {
+                                        if (progress == null) return child;
+                                        return Container(
+                                          height: 150,
+                                          width: 200,
+                                          color: semantic.subtleSurface,
+                                          alignment: Alignment.center,
+                                          child:
+                                              const CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                              ),
+                                        );
+                                      },
+                                      errorBuilder: (_, _, _) => Container(
+                                        height: 100,
+                                        width: 180,
+                                        color: semantic.subtleSurface,
+                                        alignment: Alignment.center,
+                                        child: Icon(
+                                          Icons.broken_image_outlined,
+                                          color: semantic.textMuted,
+                                        ),
                                       ),
-                                ),
-                                if (isMine) ...[
-                                  const SizedBox(width: 4),
-                                  Icon(
-                                    msg.isRead
-                                        ? Icons.done_all_rounded
-                                        : Icons.check_rounded,
-                                    size: 13,
-                                    color: const Color(0xFFBFD7F2),
+                                    ),
                                   ),
+                                ),
+                              ),
+                              if (msg.isi.isNotEmpty) const SizedBox(height: 8),
+                            ],
+                            if (msg.isi.isNotEmpty)
+                              Text(
+                                msg.isi,
+                                style: Theme.of(context).textTheme.bodyMedium
+                                    ?.copyWith(
+                                      color: isMine
+                                          ? Colors.white
+                                          : scheme.onSurface,
+                                    ),
+                              ),
+                            const SizedBox(height: 5),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    _formatClock(msg.createdAt),
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelSmall
+                                        ?.copyWith(
+                                          fontSize: 10.5,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                          color: isMine
+                                              ? const Color(0xFFBFD7F2)
+                                              : semantic.textMuted,
+                                        ),
+                                  ),
+                                  if (isMine) ...[
+                                    const SizedBox(width: 4),
+                                    Icon(
+                                      msg.isRead
+                                          ? Icons.done_all_rounded
+                                          : Icons.check_rounded,
+                                      size: 13,
+                                      color: const Color(0xFFBFD7F2),
+                                    ),
+                                  ],
                                 ],
-                              ],
+                              ),
                             ),
                           ],
                         ),
@@ -559,6 +743,44 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (_pendingImageBytes != null) ...[
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Stack(
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Image.memory(
+                              _pendingImageBytes!,
+                              width: 76,
+                              height: 76,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                          Positioned(
+                            top: 4,
+                            right: 4,
+                            child: GestureDetector(
+                              onTap: _clearPendingImage,
+                              child: Container(
+                                padding: const EdgeInsets.all(3),
+                                decoration: const BoxDecoration(
+                                  color: Colors.black54,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  Icons.close_rounded,
+                                  size: 14,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                   SizedBox(
                     height:
                         38 *
@@ -596,13 +818,32 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                   const SizedBox(height: 8),
                   Row(
                     children: [
+                      IconButton(
+                        tooltip: 'Lampirkan gambar',
+                        onPressed: _sending ? null : _showAttachmentOptions,
+                        style: IconButton.styleFrom(
+                          backgroundColor: semantic.subtleSurface,
+                          minimumSize: const Size(46, 46),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                        ),
+                        icon: Icon(
+                          Icons.image_outlined,
+                          color: semantic.navy,
+                          size: 22,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: TextField(
                           controller: _msgCtrl,
                           textInputAction: TextInputAction.send,
                           onSubmitted: (_) => _send(),
                           decoration: InputDecoration(
-                            hintText: 'Tulis pesan Anda...',
+                            hintText: _pendingImageBytes != null
+                                ? 'Tambah keterangan foto...'
+                                : 'Tulis pesan Anda...',
                             fillColor: semantic.subtleSurface,
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(24),
@@ -636,7 +877,16 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                             borderRadius: BorderRadius.circular(16),
                           ),
                         ),
-                        child: const Icon(Icons.send_rounded, size: 20),
+                        child: _sending
+                            ? SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: scheme.onPrimary,
+                                ),
+                              )
+                            : const Icon(Icons.send_rounded, size: 20),
                       ),
                     ],
                   ),

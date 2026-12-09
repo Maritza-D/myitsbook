@@ -262,6 +262,7 @@ class ChatMessage {
     required this.isi,
     required this.isRead,
     required this.createdAt,
+    this.imageUrl,
   });
 
   final String id;
@@ -270,17 +271,19 @@ class ChatMessage {
   final String isi;
   final bool isRead;
   final DateTime createdAt;
+  final String? imageUrl;
+
+  bool get hasImage => imageUrl != null && imageUrl!.isNotEmpty;
 
   factory ChatMessage.fromMap(Map<String, dynamic> map) {
     return ChatMessage(
       id: map['id'] as String,
       conversationId: map['conversation_id'] as String,
       senderId: map['sender_id'] as String,
-      isi: (map['isi'] ?? '') as String,
-      isRead: (map['is_read'] ?? false) as bool,
-      createdAt:
-          DateTime.tryParse((map['created_at'] ?? '').toString()) ??
-          DateTime.now(),
+      isi: (map['isi'] as String?) ?? '',
+      isRead: (map['is_read'] as bool?) ?? false,
+      createdAt: DateTime.parse(map['created_at'] as String).toLocal(),
+      imageUrl: map['image_url'] as String?,
     );
   }
 }

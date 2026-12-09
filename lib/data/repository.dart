@@ -5,6 +5,7 @@ import 'package:myitsbook/core/config/supabase_config.dart';
 import 'package:myitsbook/data/models.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+
 class BookFilter {
   const BookFilter({
     this.query = '',
@@ -132,7 +133,16 @@ abstract class AppRepository {
   });
 
   Stream<List<ChatMessage>> watchMessages(String conversationId);
-  Future<void> sendMessage(String conversationId, String text);
+  Future<String> uploadChatImage({
+  required String conversationId,
+  required Uint8List bytes,
+  required String fileName,
+});
+Future<void> sendMessage(
+  String conversationId,
+  String text, {
+  String? imageUrl,
+});
   Future<void> markConversationRead(String conversationId);
 
   Stream<List<AppNotification>> watchNotifications();
@@ -769,15 +779,44 @@ class SupabaseRepository implements AppRepository {
   }
 
   @override
-  Future<void> sendMessage(String conversationId, String text) async {
-    final clean = text.trim();
-    if (clean.isEmpty) return;
-    await _client.from('messages').insert({
-      'conversation_id': conversationId,
-      'sender_id': _uid,
-      'isi': clean,
-    });
-  }
+Future<String> uploadChatImage({
+  required String conversationId,
+  required Uint8List bytes,
+  required String fileName,
+}) async {
+  final isPng = fileName.toLowerCase().endsWith('.png');
+  final ext = isPng ? 'png' : 'jpg';
+  final mime = isPng ? 'image/png' : 'image/jpeg';
+  final path =
+      '$_uid/$conversationId/${DateTime.now().millisecondsSinceEpoch}.$ext';
+
+  await _client.storage
+      .from('chat-images')
+      .uploadBinary(
+        path,
+        bytes,
+        fileOptions: FileOptions(contentType: mime, upsert: false),
+      );
+  return _client.storage.from('chat-images').getPublicUrl(path);
+}
+
+@override
+Future<void> sendMessage(
+  String conversationId,
+  String text, {
+  String? imageUrl,
+}) async {
+  final clean = text.trim();
+  final cleanImage = (imageUrl ?? '').trim();
+  if (clean.isEmpty && cleanImage.isEmpty) return;
+
+  await _client.from('messages').insert({
+    'conversation_id': conversationId,
+    'sender_id': _uid,
+    'isi': clean,
+    if (cleanImage.isNotEmpty) 'image_url': cleanImage,
+  });
+}
 
   @override
   Future<void> markConversationRead(String conversationId) async {
@@ -1700,22 +1739,38 @@ class DemoRepository implements AppRepository {
   }
 
   @override
-  Future<void> sendMessage(String conversationId, String text) async {
-    final clean = text.trim();
-    if (clean.isEmpty) return;
-    final uid = _current?.id ?? 'demo-user';
-    _messages.add(
-      ChatMessage(
-        id: 'msg-${++_seq}',
-        conversationId: conversationId,
-        senderId: uid,
-        isi: clean,
-        isRead: false,
-        createdAt: DateTime.now(),
-      ),
-    );
-    _emit();
-  }
+Future<String> uploadChatImage({
+  required String conversationId,
+  required Uint8List bytes,
+  required String fileName,
+}) async {
+  return 'https://example.com/demo-chat-${++_seq}.jpg';
+}
+
+@override
+Future<void> sendMessage(
+  String conversationId,
+  String text, {
+  String? imageUrl,
+}) async {
+  final clean = text.trim();
+  final cleanImage = (imageUrl ?? '').trim();
+  if (clean.isEmpty && cleanImage.isEmpty) return;
+
+  final uid = _current?.id ?? 'demo-user';
+  _messages.add(
+    ChatMessage(
+      id: 'msg-${++_seq}',
+      conversationId: conversationId,
+      senderId: uid,
+      isi: clean,
+      isRead: false,
+      createdAt: DateTime.now(),
+      imageUrl: cleanImage.isEmpty ? null : cleanImage,
+    ),
+  );
+  _emit();
+}
 
   @override
   Future<void> markConversationRead(String conversationId) async {
@@ -1733,6 +1788,7 @@ class DemoRepository implements AppRepository {
           isi: m.isi,
           isRead: true,
           createdAt: m.createdAt,
+          imageUrl: m.imageUrl,
         );
         changed = true;
       }
