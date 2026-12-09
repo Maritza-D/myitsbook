@@ -3,6 +3,25 @@ import 'package:myitsbook/core/utils/formatters.dart';
 
 void main() {
   group('Formatters & Business Rules', () {
+    test('countWords handles empty text and irregular whitespace', () {
+      expect(countWords(''), 0);
+      expect(countWords('   '), 0);
+      expect(countWords('satu'), 1);
+      expect(countWords('satu dua tiga'), 3);
+      expect(countWords('satu   dua    tiga'), 3);
+      expect(countWords('satu\ndua\t tiga'), 3);
+    });
+
+    test(
+      'validateRequired rejects null, empty, and whitespace-only values',
+      () {
+        expect(validateRequired(null, 'Judul'), 'Judul wajib diisi');
+        expect(validateRequired('', 'Judul'), 'Judul wajib diisi');
+        expect(validateRequired('   ', 'Judul'), 'Judul wajib diisi');
+        expect(validateRequired('Kalkulus', 'Judul'), isNull);
+      },
+    );
+
     test('formatRupiah formats positive values and Gratis for 0', () {
       expect(formatRupiah(0), 'Gratis');
       expect(formatRupiah(-500), 'Gratis');
@@ -33,9 +52,27 @@ void main() {
       expect(validateBookPrice('', isSale: true), isNotNull);
       expect(validateBookPrice('0', isSale: true), isNotNull);
       expect(validateBookPrice('45000', isSale: true), isNull);
+      expect(validateBookPrice('Rp 45.000', isSale: true), isNull);
+      expect(validateBookPrice('Rp 0', isSale: true), isNotNull);
+      expect(validateBookPrice('abc', isSale: true), isNotNull);
     });
 
     test('BR-03 validateCoverImageMeta checks JPG/PNG and <= 5 MB', () {
+      expect(
+        validateCoverImageMeta(fileName: 'sampul.jpeg', fileSizeBytes: 1024),
+        isNull,
+      );
+      expect(
+        validateCoverImageMeta(fileName: 'sampul.jpg', fileSizeBytes: 0),
+        isNotNull,
+      );
+      expect(
+        validateCoverImageMeta(
+          fileName: 'sampul.png',
+          fileSizeBytes: 5 * 1024 * 1024,
+        ),
+        isNull,
+      );
       expect(
         validateCoverImageMeta(
           fileName: 'sampul.jpg',
@@ -60,6 +97,16 @@ void main() {
       );
     });
 
+    test('validateNrp accepts boundary lengths of 6 and 16 digits', () {
+      expect(validateNrp('123456'), isNull);
+      expect(validateNrp('1234567890123456'), isNull);
+    });
+
+    test('validateNrp rejects values outside the allowed length', () {
+      expect(validateNrp('12345'), isNotNull);
+      expect(validateNrp('12345678901234567'), isNotNull);
+    });
+
     test('NRP, email, phone, and password validators catch invalid input', () {
       expect(validateNrp('5026241196'), isNull);
       expect(validateNrp('123'), isNotNull);
@@ -70,9 +117,15 @@ void main() {
 
       expect(validatePhone('081234567890'), isNull);
       expect(validatePhone('1234'), isNotNull);
+      expect(validatePhone('123456789'), isNull);
+      expect(validatePhone('123456789012345'), isNull);
+      expect(validatePhone('12345678'), isNotNull);
+      expect(validatePhone('1234567890123456'), isNotNull);
 
       expect(validatePassword('rahasia123'), isNull);
       expect(validatePassword('123'), isNotNull);
+      expect(validatePassword('123456'), isNull);
+      expect(validatePassword('12345'), isNotNull);
     });
   });
 }
