@@ -36,6 +36,8 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
 
   Color get itsBlue => navy;
 
+  List<Color> get heroGradient => [navyDeep, navy, navyMid];
+
   static const AppSemanticColors light = AppSemanticColors(
     navy: Color(0xFF0B2245),
     navyDeep: Color(0xFF07162E),
@@ -141,6 +143,23 @@ class AppTheme {
 
   static const String displayFont = 'Poppins';
   static const String bodyFont = 'Inter';
+
+  static List<BoxShadow>? cardShadow(
+    BuildContext context, {
+    double alpha = 0.09,
+    double blur = 20,
+    double offsetY = 8,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    if (isDark) return null;
+    return [
+      BoxShadow(
+        color: const Color(0xFF0B2245).withValues(alpha: alpha),
+        blurRadius: blur,
+        offset: Offset(0, offsetY),
+      ),
+    ];
+  }
 
   static ThemeData get light => _build(
     brightness: Brightness.light,
