@@ -712,114 +712,127 @@ class SupabaseRepository implements AppRepository {
   }
 
 @override
-Future<List<HistoryItem>> fetchHistory() async {
-  final uid = _uid;
+  Future<List<HistoryItem>> fetchHistory() async {
+    final uid = _uid;
 
-  final transactions = await _client
-      .from('transactions')
-      .select('''
-        id,
-        book_id,
-        buyer_id,
-        seller_id,
-        price,
-        status,
-        created_at,
-        books (
-          judul,
-          kategori,
-          foto_url
+    final transactions = await _client
+        .from('transactions')
+        .select('''
+          id,
+          book_id,
+          buyer_id,
+          seller_id,
+          price,
+          status,
+          created_at,
+          books (
+            judul,
+            kategori,
+            foto_url
+          )
+        ''')
+        .or('buyer_id.eq.$uid,seller_id.eq.$uid');
+
+    final donations = await _client
+        .from('donations')
+        .select('''
+          id,
+          book_id,
+          donor_id,
+          receiver_id,
+          status,
+          created_at,
+          books (
+            judul,
+            kategori,
+            foto_url
+          )
+        ''')
+        .or('donor_id.eq.$uid,receiver_id.eq.$uid');
+
+    // Kumpulkan id lawan transaksi/donasi, lalu ambil namanya sekali jalan
+    // lewat view seller_profiles (sama seperti di _hydrateConversations).
+    final otherIds = <String>{};
+    for (final row in transactions) {
+      final other = row['buyer_id'] == uid ? row['seller_id'] : row['buyer_id'];
+      if (other is String) otherIds.add(other);
+    }
+    for (final row in donations) {
+      final other = row['donor_id'] == uid ? row['receiver_id'] : row['donor_id'];
+      if (other is String) otherIds.add(other);
+    }
+
+    final nameMap = <String, String>{};
+    if (otherIds.isNotEmpty) {
+      final profileRows = await _client
+          .from('seller_profiles')
+          .select('id, nama')
+          .inFilter('id', otherIds.toList());
+      for (final p in profileRows) {
+        nameMap[p['id'] as String] = (p['nama'] ?? 'Mahasiswa ITS') as String;
+      }
+    }
+
+    Map<String, dynamic> bookOf(Map<String, dynamic> row) {
+      final raw = row['books'];
+      return raw is Map<String, dynamic> ? raw : const <String, dynamic>{};
+    }
+
+    final result = <HistoryItem>[];
+
+    for (final row in transactions) {
+      final book = bookOf(row);
+      final isBuyer = row['buyer_id'] == uid;
+      final otherId = (isBuyer ? row['seller_id'] : row['buyer_id']) as String?;
+
+      result.add(
+        HistoryItem(
+          id: row['id'].toString(),
+          bookId: (row['book_id'] ?? '').toString(),
+          bookTitle: (book['judul'] ?? 'Buku tidak tersedia') as String,
+          category: (book['kategori'] ?? '') as String,
+          coverUrl: (book['foto_url'] ?? '') as String,
+          otherUserName: nameMap[otherId] ?? 'Mahasiswa ITS',
+          role: isBuyer ? 'Pembeli' : 'Penjual',
+          price: ((row['price'] ?? 0) as num).toInt(),
+          type: HistoryType.transaction,
+          status: (row['status'] ?? '').toString(),
+          createdAt:
+              DateTime.tryParse((row['created_at'] ?? '').toString()) ??
+              DateTime.now(),
         ),
-        buyer:profiles!transactions_buyer_id_fkey (
-          nama
+      );
+    }
+
+    for (final row in donations) {
+      final book = bookOf(row);
+      final isDonor = row['donor_id'] == uid;
+      final otherId =
+          (isDonor ? row['receiver_id'] : row['donor_id']) as String?;
+
+      result.add(
+        HistoryItem(
+          id: row['id'].toString(),
+          bookId: (row['book_id'] ?? '').toString(),
+          bookTitle: (book['judul'] ?? 'Buku tidak tersedia') as String,
+          category: (book['kategori'] ?? '') as String,
+          coverUrl: (book['foto_url'] ?? '') as String,
+          otherUserName: nameMap[otherId] ?? 'Mahasiswa ITS',
+          role: isDonor ? 'Donatur' : 'Penerima Donasi',
+          price: 0,
+          type: HistoryType.donation,
+          status: (row['status'] ?? '').toString(),
+          createdAt:
+              DateTime.tryParse((row['created_at'] ?? '').toString()) ??
+              DateTime.now(),
         ),
-        seller:profiles!transactions_seller_id_fkey (
-          nama
-        )
-      ''')
-      .or('buyer_id.eq.$uid,seller_id.eq.$uid');
+      );
+    }
 
-  final donations = await _client
-      .from('donations')
-      .select('''
-        id,
-        book_id,
-        donor_id,
-        receiver_id,
-        status,
-        created_at,
-        books (
-          judul,
-          kategori,
-          foto_url
-        ),
-        donor:profiles!donations_donor_id_fkey (
-          nama
-        ),
-        receiver:profiles!donations_receiver_id_fkey (
-          nama
-        )
-      ''')
-      .or('donor_id.eq.$uid,receiver_id.eq.$uid');
-
-  final result = <HistoryItem>[];
-
-  for (final row in transactions) {
-    final book = row['books'] as Map<String, dynamic>;
-    final isBuyer = row['buyer_id'] == uid;
-
-    final otherUser = isBuyer
-        ? row['seller'] as Map<String, dynamic>
-        : row['buyer'] as Map<String, dynamic>;
-
-    result.add(
-      HistoryItem(
-        id: row['id'],
-        bookId: row['book_id'],
-        bookTitle: book['judul'] ?? '',
-        category: book['kategori'] ?? '',
-        coverUrl: book['foto_url'] ?? '',
-        otherUserName: otherUser['nama'] ?? '',
-        role: isBuyer ? 'Pembeli' : 'Penjual',
-        price: row['price'] ?? 0,
-        type: HistoryType.transaction,
-        status: row['status'],
-        createdAt: DateTime.parse(row['created_at']),
-      ),
-    );
+    result.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return result;
   }
 
-  for (final row in donations) {
-    final book = row['books'] as Map<String, dynamic>;
-    final isDonor = row['donor_id'] == uid;
-
-    final otherUser = isDonor
-        ? row['receiver'] as Map<String, dynamic>
-        : row['donor'] as Map<String, dynamic>;
-
-    result.add(
-      HistoryItem(
-        id: row['id'],
-        bookId: row['book_id'],
-        bookTitle: book['judul'] ?? '',
-        category: book['kategori'] ?? '',
-        coverUrl: book['foto_url'] ?? '',
-        otherUserName: otherUser['nama'] ?? '',
-        role: isDonor ? 'Donatur' : 'Penerima Donasi',
-        price: 0,
-        type: HistoryType.donation,
-        status: row['status'],
-        createdAt: DateTime.parse(row['created_at']),
-      ),
-    );
-  }
-
-  result.sort(
-    (a, b) => b.createdAt.compareTo(a.createdAt),
-  );
-
-  return result;
-}
 
 
   @override
