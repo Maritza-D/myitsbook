@@ -1,132 +1,116 @@
 import 'package:flutter/material.dart';
+import 'package:myitsbook/data/models.dart';
 import 'package:myitsbook/data/repository.dart';
 
-class KelolaPesananScreen extends StatefulWidget {
-  const KelolaPesananScreen({
+class StokBukuScreen extends StatefulWidget {
+  const StokBukuScreen({
     super.key,
     required this.repository,
+    required this.onDataMutated,
   });
 
   final AppRepository repository;
+  final VoidCallback onDataMutated;
 
   @override
-  State<KelolaPesananScreen> createState() =>
-      _KelolaPesananScreenState();
+  State<StokBukuScreen> createState() => _StokBukuScreenState();
 }
 
-class _KelolaPesananScreenState extends State<KelolaPesananScreen> {
-  late Future<List<Map<String, dynamic>>> _ordersFuture;
-  final Set<String> _updatingOrders = {};
+class _StokBukuScreenState extends State<StokBukuScreen> {
+  late Future<List<BookItem>> _booksFuture;
 
   @override
   void initState() {
     super.initState();
-    _loadOrders();
+    _loadBooks();
   }
 
-  void _loadOrders() {
-    _ordersFuture = widget.repository.fetchSellerTransactions();
+  void _loadBooks() {
+    _booksFuture = widget.repository.fetchMyBooks();
   }
 
-  Future<void> _refreshOrders() async {
-    setState(_loadOrders);
-    await _ordersFuture;
-  }
-
-  String _formatPrice(dynamic price) {
-    final value = double.tryParse(price.toString()) ?? 0;
-    return 'Rp ${value.toStringAsFixed(0)}';
-  }
-
-  String _formatDate(dynamic date) {
-    if (date == null) return '-';
-
-    final parsedDate = DateTime.tryParse(date.toString());
-    if (parsedDate == null) return '-';
-
-    final localDate = parsedDate.toLocal();
-
-    return '${localDate.day.toString().padLeft(2, '0')}/'
-        '${localDate.month.toString().padLeft(2, '0')}/'
-        '${localDate.year}';
-  }
-
-  String _statusLabel(String status) {
-    switch (status) {
-      case 'dalam_proses':
-        return 'Dalam Proses';
-      case 'selesai':
-        return 'Selesai';
-      case 'dibatalkan':
-        return 'Dibatalkan';
-      default:
-        return status;
-    }
-  }
-
-  Color _statusColor(String status) {
-    switch (status) {
-      case 'selesai':
-        return Colors.green;
-      case 'dibatalkan':
-        return Colors.red;
-      case 'dalam_proses':
-        return Colors.orange;
-      default:
-        return Colors.grey;
-    }
-  }
-
-  Future<void> _updateStatus(
-    Map<String, dynamic> order,
-    String status,
-  ) async {
-    final orderId = order['id']?.toString();
-
-    if (orderId == null || orderId.isEmpty) return;
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Konfirmasi Pesanan'),
-        content: Text(
-          'Apakah kamu yakin ingin mengubah status pesanan menjadi '
-          '"${_statusLabel(status)}"?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Batal'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Ya, Lanjutkan'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed != true || !mounted) return;
-
+  Future<void> _refreshBooks() async {
     setState(() {
-      _updatingOrders.add(orderId);
+      _loadBooks();
     });
 
+    await _booksFuture;
+  }
+
+  Future<void> _editStock(BookItem book) async {
+    final controller = TextEditingController(
+      text: book.stok.toString(),
+    );
+
+    final newStock = await showDialog<int>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Ubah Stok Buku'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(book.judul),
+              const SizedBox(height: 16),
+              TextField(
+                controller: controller,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Jumlah Stok',
+                  hintText: 'Masukkan jumlah stok',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Batal'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final value = int.tryParse(controller.text);
+
+                if (value == null || value < 0) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Masukkan jumlah stok berupa angka 0 atau lebih.',
+                      ),
+                    ),
+                  );
+                  return;
+                }
+
+                Navigator.pop(context, value);
+              },
+              child: const Text('Simpan'),
+            ),
+          ],
+        );
+      },
+    );
+
+    controller.dispose();
+
+    if (newStock == null) return;
+
     try {
-      await widget.repository.updateSellerTransactionStatus(
-        orderId,
-        status,
-      );
+      await widget.repository.updateBookStock(book.id, newStock);
 
       if (!mounted) return;
 
       setState(() {
-        _loadOrders();
+        _loadBooks();
       });
+
+      widget.onDataMutated();
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Status pesanan berhasil diperbarui.'),
+          content: Text('Stok buku berhasil diperbarui.'),
         ),
       );
     } catch (e) {
@@ -134,178 +118,10 @@ class _KelolaPesananScreenState extends State<KelolaPesananScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Gagal memperbarui pesanan: $e'),
+          content: Text('Gagal memperbarui stok: $e'),
         ),
       );
-    } finally {
-      if (mounted) {
-        setState(() {
-          _updatingOrders.remove(orderId);
-        });
-      }
     }
-  }
-
-  Widget _buildStatusBadge(String status) {
-    final color = _statusColor(status);
-
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 10,
-        vertical: 5,
-      ),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        _statusLabel(status),
-        style: TextStyle(
-          color: color,
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildOrderCard(Map<String, dynamic> order) {
-    final status = order['status']?.toString() ?? '';
-    final bookData = order['books'];
-
-    final book = bookData is Map
-        ? Map<String, dynamic>.from(bookData)
-        : <String, dynamic>{};
-
-    final title = book['judul']?.toString() ?? 'Buku tidak diketahui';
-    final price = order['price'];
-    final date = order['created_at'];
-    final orderId = order['id']?.toString() ?? '';
-    final isUpdating = _updatingOrders.contains(orderId);
-
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(
-                  Icons.receipt_long_outlined,
-                  size: 20,
-                ),
-                const SizedBox(width: 8),
-                const Expanded(
-                  child: Text(
-                    'Pesanan Masuk',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                _buildStatusBadge(status),
-              ],
-            ),
-            const Divider(height: 24),
-
-            Text(
-              title,
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 8),
-
-            Text(
-              'ID Pesanan: $orderId',
-              style: const TextStyle(
-                fontSize: 12,
-                color: Colors.grey,
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            Row(
-              children: [
-                const Icon(
-                  Icons.payments_outlined,
-                  size: 18,
-                  color: Colors.grey,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  _formatPrice(price),
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-
-            Row(
-              children: [
-                const Icon(
-                  Icons.calendar_today_outlined,
-                  size: 18,
-                  color: Colors.grey,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  _formatDate(date),
-                  style: const TextStyle(color: Colors.grey),
-                ),
-              ],
-            ),
-
-            if (status == 'dalam_proses') ...[
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: isUpdating
-                          ? null
-                          : () => _updateStatus(
-                                order,
-                                'dibatalkan',
-                              ),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.red,
-                      ),
-                      child: const Text('Batalkan'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: isUpdating
-                          ? null
-                          : () => _updateStatus(
-                                order,
-                                'selesai',
-                              ),
-                      child: isUpdating
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                              ),
-                            )
-                          : const Text('Selesaikan'),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
   }
 
   @override
@@ -313,12 +129,12 @@ class _KelolaPesananScreenState extends State<KelolaPesananScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text(
-          'Kelola Pesanan',
+          'Kelola Stok Buku',
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
       ),
-      body: FutureBuilder<List<Map<String, dynamic>>>(
-        future: _ordersFuture,
+      body: FutureBuilder<List<BookItem>>(
+        future: _booksFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(
@@ -340,13 +156,13 @@ class _KelolaPesananScreenState extends State<KelolaPesananScreen> {
                     ),
                     const SizedBox(height: 12),
                     const Text(
-                      'Gagal memuat pesanan.',
+                      'Gagal memuat daftar buku.',
                       style: TextStyle(fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 12),
                     ElevatedButton(
                       onPressed: () {
-                        setState(_loadOrders);
+                        setState(_loadBooks);
                       },
                       child: const Text('Coba Lagi'),
                     ),
@@ -356,26 +172,22 @@ class _KelolaPesananScreenState extends State<KelolaPesananScreen> {
             );
           }
 
-          final orders = snapshot.data ?? [];
+          final books = snapshot.data ?? [];
 
-          if (orders.isEmpty) {
-            return RefreshIndicator(
-              onRefresh: _refreshOrders,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                children: const [
-                  SizedBox(height: 150),
+          if (books.isEmpty) {
+            return const Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
                   Icon(
-                    Icons.receipt_long_outlined,
+                    Icons.menu_book_outlined,
                     size: 56,
                     color: Colors.grey,
                   ),
                   SizedBox(height: 12),
-                  Center(
-                    child: Text(
-                      'Belum ada pesanan masuk.',
-                      style: TextStyle(color: Colors.grey),
-                    ),
+                  Text(
+                    'Belum ada buku yang kamu jual.',
+                    style: TextStyle(color: Colors.grey),
                   ),
                 ],
               ),
@@ -383,12 +195,12 @@ class _KelolaPesananScreenState extends State<KelolaPesananScreen> {
           }
 
           return RefreshIndicator(
-            onRefresh: _refreshOrders,
+            onRefresh: _refreshBooks,
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
                 const Text(
-                  'Daftar Pesanan',
+                  'Daftar Buku Saya',
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
@@ -396,12 +208,70 @@ class _KelolaPesananScreenState extends State<KelolaPesananScreen> {
                 ),
                 const SizedBox(height: 6),
                 const Text(
-                  'Pantau dan kelola pesanan dari pembeli.',
+                  'Atur jumlah stok buku yang tersedia untuk dijual.',
                   style: TextStyle(color: Colors.grey),
                 ),
                 const SizedBox(height: 16),
 
-                ...orders.map(_buildOrderCard),
+                ...books.map((book) {
+                  return Card(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 48,
+                            height: 64,
+                            decoration: BoxDecoration(
+                              color: Colors.grey.shade200,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Icon(
+                              Icons.menu_book,
+                              color: Colors.grey,
+                              size: 28,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  book.judul,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 15,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  'Stok: ${book.stok} buku',
+                                  style: TextStyle(
+                                    color: book.stok > 0
+                                        ? Colors.green
+                                        : Colors.red,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+
+                          IconButton(
+                            onPressed: () => _editStock(book),
+                            icon: const Icon(Icons.edit_outlined),
+                            tooltip: 'Ubah stok',
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }),
               ],
             ),
           );
