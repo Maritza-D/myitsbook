@@ -2,14 +2,23 @@ import 'package:flutter/material.dart';
 import 'package:myitsbook/data/models.dart';
 import 'package:myitsbook/data/repository.dart';
 import 'package:myitsbook/core/utils/error_mapper.dart';
+import 'package:myitsbook/features/books/book_detail_screen.dart';
 
 class RiwayatScreen extends StatefulWidget {
   const RiwayatScreen({
     super.key,
     required this.repository,
+    required this.profile,
+    required this.wishlistIds,
+    required this.onToggleWishlist,
+    required this.onDataMutated,
   });
 
   final AppRepository repository;
+  final UserProfile profile;
+  final Set<String> wishlistIds;
+  final ValueChanged<String> onToggleWishlist;
+  final VoidCallback onDataMutated;
 
   @override
   State<RiwayatScreen> createState() => _RiwayatScreenState();
@@ -27,6 +36,8 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
     super.initState();
     _loadHistory();
   }
+
+  
 
   // ==========================================================
   // PART 1 — LOAD DATA DARI SUPABASE
@@ -121,7 +132,7 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text(
-          'Riwayat',
+          'Riwayat Dijual & Donasi',
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
       ),
@@ -332,114 +343,118 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
 
     return Card(
       elevation: 0,
-      color: theme.cardColor,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: theme.dividerColor),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  isDonation
-                      ? Icons.volunteer_activism_rounded
-                      : Icons.receipt_long_rounded,
-                  color: color,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  isDonation ? 'DONASI BUKU' : 'TRANSAKSI',
-                  style: TextStyle(
+        color: theme.cardColor,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: theme.dividerColor),
+        ),
+      child: InkWell(
+        onTap: () => _openBook(item),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    isDonation
+                        ? Icons.volunteer_activism_rounded
+                        : Icons.receipt_long_rounded,
                     color: color,
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
                   ),
-                ),
-                const Spacer(),
-                _statusBadge(item.status, theme),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    width: 65,
-                    height: 82,
-                    color: color.withValues(alpha: 0.10),
-                    child: item.coverUrl.isNotEmpty
-                        ? Image.network(
-                            item.coverUrl,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) =>
-                                Icon(Icons.menu_book, color: color),
-                          )
-                        : Icon(
-                            Icons.menu_book_rounded,
-                            color: color,
-                            size: 30,
+                  const SizedBox(width: 8),
+                  Text(
+                    isDonation ? 'DONASI BUKU' : 'TRANSAKSI',
+                    style: TextStyle(
+                      color: color,
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const Spacer(),
+                  _statusBadge(item.status, theme),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      width: 65,
+                      height: 82,
+                      color: color.withValues(alpha: 0.10),
+                      child: item.coverUrl.isNotEmpty
+                          ? Image.network(
+                              item.coverUrl,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) =>
+                                  Icon(Icons.menu_book, color: color),
+                            )
+                          : Icon(
+                              Icons.menu_book_rounded,
+                              color: color,
+                              size: 30,
+                            ),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.bookTitle,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
                           ),
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.bookTitle,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
                         ),
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        item.category,
-                        style: theme.textTheme.bodySmall,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        isDonation ? 'Gratis' : _rupiah(item.price),
-                        style: TextStyle(
-                          color: color,
-                          fontWeight: FontWeight.bold,
+                        const SizedBox(height: 5),
+                        Text(
+                          item.category,
+                          style: theme.textTheme.bodySmall,
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 8),
+                        Text(
+                          isDonation ? 'Gratis' : _rupiah(item.price),
+                          style: TextStyle(
+                            color: color,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
-            ),
-            const Divider(height: 28),
-            Row(
-              children: [
-                const Icon(Icons.person_outline, size: 18),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    '${item.role}: ${item.otherUserName}',
+                ],
+              ),
+              const Divider(height: 28),
+              Row(
+                children: [
+                  const Icon(Icons.person_outline, size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '${item.role}: ${item.otherUserName}',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  const Icon(Icons.calendar_today_outlined, size: 16),
+                  const SizedBox(width: 8),
+                  Text(
+                    _date(item.createdAt),
                     style: theme.textTheme.bodySmall,
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                const Icon(Icons.calendar_today_outlined, size: 16),
-                const SizedBox(width: 8),
-                Text(
-                  _date(item.createdAt),
-                  style: theme.textTheme.bodySmall,
-                ),
-              ],
-            ),
-          ],
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -548,5 +563,40 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
     ];
 
     return '${date.day} ${months[date.month - 1]} ${date.year}';
+  }
+
+    Future<void> _openBook(HistoryItem item) async {
+    try {
+      final book = await widget.repository.fetchBookById(item.bookId);
+      if (!mounted) return;
+
+      if (book == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Buku ini sudah tidak tersedia.')),
+        );
+        return;
+      }
+
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          // GANTI nama class & parameter sesuai constructor detail buku kamu.
+          builder: (_) => BookDetailScreen(
+            repository: widget.repository,
+            profile: widget.profile,
+            bookId: item.bookId,
+            isWishlisted: widget.wishlistIds.contains(item.bookId),
+            onToggleWishlist: () => widget.onToggleWishlist(item.bookId),
+            onBookChanged: widget.onDataMutated,
+          ),
+        ),
+      );
+
+      if (mounted) _loadHistory();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(mapAppError(e))),
+      );
+    }
   }
 }

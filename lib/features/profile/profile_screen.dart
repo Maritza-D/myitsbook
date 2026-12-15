@@ -749,11 +749,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               semantic: semantic,
                             ),
                             title: Text(
-                              'Riwayat',
+                              'Riwayat Dijual & Donasi',
                               style: Theme.of(context).textTheme.titleSmall,
                             ),
                             subtitle: Text(
-                              'Pantau riwayat transaksi dan donasi',
+                              'Lihat riwaya buku yang sudah terjual dan didonasikan',
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
                             trailing: Icon(
@@ -764,6 +764,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               MaterialPageRoute(
                                 builder: (_) => RiwayatScreen(
                                   repository: widget.repository,
+                                  profile: profile,
+                                  wishlistIds: widget.wishlistIds,
+                                  onToggleWishlist: widget.onToggleWishlist,
+                                  onDataMutated: widget.onDataMutated,
                                 ),
                               ),
                             ),
