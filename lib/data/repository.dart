@@ -856,7 +856,7 @@ Future<void> sendMessage(
         .eq('is_read', false);
   }
 
-  @override
+@override
   Future<List<HistoryItem>> fetchHistory() async {
     final uid = _uid;
 
@@ -901,47 +901,67 @@ Future<void> sendMessage(
           )
         ''')
         .or('donor_id.eq.$uid,receiver_id.eq.$uid');
-
+    
+    // Kumpulkan ID lawan transaksi/donasi.
+    // Nama pengguna diambil melalui seller_profiles.
     final otherIds = <String>{};
+
     for (final row in transactions) {
-      final otherId = row['buyer_id'] == uid
-          ? row['seller_id'] as String
-          : row['buyer_id'] as String;
-      otherIds.add(otherId);
-    }
-    for (final row in donations) {
-      final otherId = row['donor_id'] == uid
-          ? row['receiver_id'] as String
-          : row['donor_id'] as String;
-      otherIds.add(otherId);
+      final other = row['buyer_id'] == uid
+          ? row['seller_id']
+          : row['buyer_id'];
+
+      if (other is String) otherIds.add(other);
     }
 
-    // Ambil nama pihak lain melalui seller_profiles (aman RLS & bebas PII).
+    for (final row in donations) {
+      final other = row['donor_id'] == uid
+          ? row['receiver_id']
+          : row['donor_id'];
+
+      if (other is String) otherIds.add(other);
+    }
+
     final nameMap = <String, String>{};
+
     if (otherIds.isNotEmpty) {
       final profileRows = await _client
           .from('seller_profiles')
           .select('id, nama')
           .inFilter('id', otherIds.toList());
-      for (final p in profileRows) {
-        nameMap[p['id'] as String] = (p['nama'] ?? 'Mahasiswa ITS') as String;
+
+      for (final profile in profileRows) {
+        final id = profile['id'];
+        if (id is String) {
+          nameMap[id] = (profile['nama'] ?? 'Mahasiswa ITS').toString();
+        }
       }
+    }
+
+    // Mengambil data buku dengan aman.
+    Map<String, dynamic> bookOf(Map<String, dynamic> row) {
+      final raw = row['books'];
+      return raw is Map<String, dynamic>
+          ? raw
+          : const <String, dynamic>{};
     }
 
     final result = <HistoryItem>[];
 
+    // Mengolah data transaksi jual-beli.
     for (final row in transactions) {
-      final book = (row['books'] as Map<String, dynamic>?) ?? const {};
+      final book = bookOf(row);
       final isBuyer = row['buyer_id'] == uid;
-      final otherId = isBuyer
-          ? row['seller_id'] as String
-          : row['buyer_id'] as String;
+
+      final otherId = (isBuyer
+          ? row['seller_id']
+          : row['buyer_id']) as String?;
 
       result.add(
         HistoryItem(
-          id: row['id'] as String,
-          bookId: row['book_id'] as String,
-          bookTitle: (book['judul'] ?? 'Buku ITS') as String,
+          id: row['id'].toString(),
+          bookId: (row['book_id'] ?? '').toString(),
+          bookTitle: (book['judul'] ?? 'Buku tidak tersedia') as String,
           category: (book['kategori'] ?? '') as String,
           coverUrl: (book['foto_url'] ?? '') as String,
           otherUserName: nameMap[otherId] ?? 'Mahasiswa ITS',
@@ -950,30 +970,34 @@ Future<void> sendMessage(
           role: isBuyer ? 'Pembeli' : 'Penjual',
           price: ((row['price'] ?? 0) as num).toInt(),
           type: HistoryType.transaction,
-          status: (row['status'] ?? 'dalam_proses') as String,
-          paymentMethod: (row['metode_pembayaran'] ?? 'COD') as String,
-          handoverLocation: (row['lokasi_serah_terima'] ?? '') as String,
+          status: (row['status'] ?? 'dalam_proses').toString(),
+          paymentMethod: (row['metode_pembayaran'] ?? 'COD').toString(),
+          handoverLocation:
+              (row['lokasi_serah_terima'] ?? '').toString(),
           note: row['catatan'] as String?,
           isIncoming: !isBuyer,
-          createdAt:
-              DateTime.tryParse((row['created_at'] ?? '').toString()) ??
+          createdAt: DateTime.tryParse(
+                (row['created_at'] ?? '').toString(),
+              ) ??
               DateTime.now(),
         ),
       );
     }
 
+    // Mengolah data donasi.
     for (final row in donations) {
-      final book = (row['books'] as Map<String, dynamic>?) ?? const {};
+      final book = bookOf(row);
       final isDonor = row['donor_id'] == uid;
-      final otherId = isDonor
-          ? row['receiver_id'] as String
-          : row['donor_id'] as String;
+
+      final otherId = (isDonor
+          ? row['receiver_id']
+          : row['donor_id']) as String?;
 
       result.add(
         HistoryItem(
-          id: row['id'] as String,
-          bookId: row['book_id'] as String,
-          bookTitle: (book['judul'] ?? 'Buku ITS') as String,
+          id: row['id'].toString(),
+          bookId: (row['book_id'] ?? '').toString(),
+          bookTitle: (book['judul'] ?? 'Buku tidak tersedia') as String,
           category: (book['kategori'] ?? '') as String,
           coverUrl: (book['foto_url'] ?? '') as String,
           otherUserName: nameMap[otherId] ?? 'Mahasiswa ITS',
@@ -982,13 +1006,15 @@ Future<void> sendMessage(
           role: isDonor ? 'Donatur' : 'Penerima Donasi',
           price: 0,
           type: HistoryType.donation,
-          status: (row['status'] ?? 'dalam_proses') as String,
+          status: (row['status'] ?? 'dalam_proses').toString(),
           paymentMethod: 'Donasi',
-          handoverLocation: (row['lokasi_serah_terima'] ?? '') as String,
+          handoverLocation:
+              (row['lokasi_serah_terima'] ?? '').toString(),
           note: row['catatan'] as String?,
           isIncoming: isDonor,
-          createdAt:
-              DateTime.tryParse((row['created_at'] ?? '').toString()) ??
+          createdAt: DateTime.tryParse(
+                (row['created_at'] ?? '').toString(),
+              ) ??
               DateTime.now(),
         ),
       );

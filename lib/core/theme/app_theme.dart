@@ -163,6 +163,7 @@ class AppTheme {
   static const String displayFont = 'Poppins';
   static const String bodyFont = 'Inter';
 
+
   static TextStyle priceStyle(
     BuildContext context, {
     double fontSize = 15,
@@ -171,6 +172,7 @@ class AppTheme {
   }) {
     final semantic = AppSemanticColors.of(context);
     final scheme = Theme.of(context).colorScheme;
+
     return TextStyle(
       fontFamily: displayFont,
       fontSize: fontSize,
@@ -186,11 +188,13 @@ class AppTheme {
 
   static List<BoxShadow>? cardShadow(
     BuildContext context, {
-    double alpha = 0.045,
-    double blur = 16,
-    double offsetY = 4,
+    double alpha = 0.09,
+    double blur = 20,
+    double offsetY = 8,
   }) {
-    if (Theme.of(context).brightness == Brightness.dark) return null;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    if (isDark) return null;
+
     return [
       BoxShadow(
         color: const Color(0xFF0B2245).withValues(alpha: alpha),

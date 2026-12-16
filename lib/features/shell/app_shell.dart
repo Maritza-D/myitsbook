@@ -1,5 +1,4 @@
 import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:myitsbook/core/theme/app_theme.dart';
@@ -248,9 +247,9 @@ class _AppShellState extends State<AppShell> {
   }
 
   int get _navBarSelectedIndex {
-    if (_index <= 1) return _index;
-    if (_index == 2) return 3;
-    return 4;
+  if (_index <= 1) return _index;
+  if (_index == 2) return 3;
+  return 4;
   }
 
   void _onNavSelected(int navPos) {
