@@ -169,7 +169,8 @@ class _BookFormScreenState extends State<BookFormScreen> {
       if (!mounted) return;
       if (err != null) {
         setState(() => _coverError = err);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(err)));
         return;
       }
       setState(() {
@@ -233,9 +234,8 @@ class _BookFormScreenState extends State<BookFormScreen> {
       Navigator.of(context).pop(true);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(mapAppError(e))),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(mapAppError(e))));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -267,78 +267,24 @@ class _BookFormScreenState extends State<BookFormScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: semantic.subtleSurface,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Row(
-                  children: [
-                    for (final opt in [
-                      (ListingType.jual, 'Jual Buku', Icons.sell_outlined),
-                      (
-                        ListingType.donasi,
-                        'Donasi (Gratis)',
-                        Icons.volunteer_activism_outlined,
-                      ),
-                    ])
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: _saving
-                              ? null
-                              : () => setState(() => _type = opt.$1),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 180),
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 10,
-                              horizontal: 8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: _type == opt.$1
-                                  ? scheme.surface
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(11),
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  opt.$3,
-                                  size: 16.5,
-                                  color: _type == opt.$1
-                                      ? (opt.$1 == ListingType.donasi
-                                            ? semantic.donation
-                                            : scheme.primary)
-                                      : semantic.textMuted,
-                                ),
-                                const SizedBox(width: 6),
-                                Flexible(
-                                  child: Text(
-                                    opt.$2,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontFamily: AppTheme.bodyFont,
-                                      fontSize: 13,
-                                      fontWeight: _type == opt.$1
-                                          ? FontWeight.w600
-                                          : FontWeight.w400,
-                                      color: _type == opt.$1
-                                          ? (opt.$1 == ListingType.donasi
-                                                ? semantic.donation
-                                                : scheme.primary)
-                                          : semantic.textMuted,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+              AppSegmentedControl<ListingType>(
+                selected: _type,
+                options: [
+                  const AppSegmentOption(
+                    value: ListingType.jual,
+                    label: 'Jual Buku',
+                    icon: Icons.sell_outlined,
+                  ),
+                  AppSegmentOption(
+                    value: ListingType.donasi,
+                    label: 'Donasi (Gratis)',
+                    icon: Icons.volunteer_activism_outlined,
+                    activeColor: semantic.donation,
+                  ),
+                ],
+                onChanged: _saving
+                    ? null
+                    : (val) => setState(() => _type = val),
               ),
               const SizedBox(height: 16),
               _FormSectionCard(
@@ -370,43 +316,49 @@ class _BookFormScreenState extends State<BookFormScreen> {
                                 title: widget.editingBook!.judul,
                               )
                             : Center(
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Container(
-                                      width: 44,
-                                      height: 44,
-                                      decoration: BoxDecoration(
-                                        color: scheme.surface,
-                                        borderRadius: BorderRadius.circular(13),
-                                        border: Border.all(
-                                          color: semantic.border,
+                                child: Padding(
+                                  padding: const EdgeInsets.all(8),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Container(
+                                        width: 44,
+                                        height: 44,
+                                        decoration: BoxDecoration(
+                                          color: scheme.surface,
+                                          borderRadius: BorderRadius.circular(
+                                            13,
+                                          ),
+                                          border: Border.all(
+                                            color: semantic.border,
+                                          ),
+                                        ),
+                                        child: Icon(
+                                          Icons.add_photo_alternate_outlined,
+                                          size: 22,
+                                          color: semantic.silverBlue,
                                         ),
                                       ),
-                                      child: Icon(
-                                        Icons.add_photo_alternate_outlined,
-                                        size: 22,
-                                        color: semantic.silverBlue,
+                                      const SizedBox(height: 8),
+                                      Flexible(
+                                        child: Text(
+                                          'Ketuk untuk unggah foto sampul',
+                                          textAlign: TextAlign.center,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .titleSmall,
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      'Ketuk untuk unggah foto sampul',
-                                      style: TextStyle(
-                                        fontFamily: AppTheme.bodyFont,
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w500,
-                                        color: scheme.onSurface,
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        'Pastikan sampul terlihat jelas',
+                                        textAlign: TextAlign.center,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall,
                                       ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      'Pastikan sampul terlihat jelas',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .labelSmall,
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
                       ),
@@ -470,9 +422,10 @@ class _BookFormScreenState extends State<BookFormScreen> {
                       runSpacing: 8,
                       children: [
                         for (final cat in kBookCategories)
-                          _SelectablePill(
+                          AppChoicePill(
                             label: cat,
                             selected: _kategori == cat,
+                            tonal: true,
                             onTap: _saving
                                 ? null
                                 : () => setState(() => _kategori = cat),
@@ -487,9 +440,10 @@ class _BookFormScreenState extends State<BookFormScreen> {
                       runSpacing: 8,
                       children: [
                         for (final cond in kBookConditions)
-                          _SelectablePill(
+                          AppChoicePill(
                             label: cond,
                             selected: _kondisi == cond,
+                            tonal: true,
                             onTap: _saving
                                 ? null
                                 : () => setState(() => _kondisi = cond),
@@ -502,12 +456,9 @@ class _BookFormScreenState extends State<BookFormScreen> {
                       const SizedBox(height: 6),
                       TextFormField(
                         controller: _hargaCtrl,
-                        style: TextStyle(
-                          fontFamily: AppTheme.bodyFont,
-                          fontSize: 15,
+                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                           fontWeight: FontWeight.w500,
                           fontFeatures: const [FontFeature.tabularFigures()],
-                          color: scheme.onSurface,
                         ),
                         keyboardType: TextInputType.number,
                         inputFormatters: [
@@ -541,12 +492,11 @@ class _BookFormScreenState extends State<BookFormScreen> {
                             Expanded(
                               child: Text(
                                 'Buku donasi akan tampil dengan label Gratis di katalog.',
-                                style: TextStyle(
-                                  fontFamily: AppTheme.bodyFont,
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w500,
-                                  color: scheme.onSecondaryContainer,
-                                ),
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.w500,
+                                      color: scheme.onSecondaryContainer,
+                                    ),
                               ),
                             ),
                           ],
@@ -559,16 +509,15 @@ class _BookFormScreenState extends State<BookFormScreen> {
                         const Expanded(child: _FieldLabel('Deskripsi Singkat')),
                         Text(
                           '$words / $kMaxDescriptionWords kata',
-                          style: TextStyle(
-                            fontFamily: AppTheme.bodyFont,
-                            fontSize: 11.5,
-                            fontWeight: overLimit
-                                ? FontWeight.w600
-                                : FontWeight.w400,
-                            color: overLimit
-                                ? scheme.error
-                                : semantic.textMuted,
-                          ),
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(
+                                fontWeight: overLimit
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
+                                color: overLimit
+                                    ? scheme.error
+                                    : semantic.textMuted,
+                              ),
                         ),
                       ],
                     ),
@@ -580,8 +529,7 @@ class _BookFormScreenState extends State<BookFormScreen> {
                       validator: validateBookDescription,
                       onChanged: (_) => setState(() {}),
                       decoration: const InputDecoration(
-                        hintText:
-                            'Contoh: Halaman bersih tanpa coretan, sampul rapi.',
+                        hintText: 'Contoh: Halaman bersih tanpa coretan, sampul rapi.',
                       ),
                     ),
                   ],
@@ -634,16 +582,15 @@ class _BookFormScreenState extends State<BookFormScreen> {
                     ),
                     const SizedBox(height: 10),
                     Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
+                      spacing: 8,
+                      runSpacing: 8,
                       children: [
                         for (final loc in kCampusLocations)
-                          _SelectablePill(
+                          AppChoicePill(
                             label: loc,
                             selected: _lokasiCtrl.text == loc,
-                            compact: true,
-                            onTap: () =>
-                                setState(() => _lokasiCtrl.text = loc),
+                            tonal: true,
+                            onTap: () => setState(() => _lokasiCtrl.text = loc),
                           ),
                       ],
                     ),
@@ -712,26 +659,43 @@ class _FormSectionCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  style: TextStyle(
-                    fontFamily: AppTheme.displayFont,
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: -0.15,
-                    color: scheme.onSurface,
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final compact = constraints.maxWidth < 360;
+
+              if (compact) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: Theme.of(context).textTheme.titleMedium),
+                    if (subtitle != null)
+                      Text(
+                        subtitle!,
+                        style: Theme.of(context).textTheme.labelSmall,
+                      ),
+                  ],
+                );
+              }
+
+              return Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
                   ),
-                ),
-              ),
-              if (subtitle != null)
-                Text(
-                  subtitle!,
-                  style: Theme.of(context).textTheme.labelSmall,
-                ),
-            ],
+                  if (subtitle != null)
+                    Flexible(
+                      child: Text(
+                        subtitle!,
+                        textAlign: TextAlign.end,
+                        style: Theme.of(context).textTheme.labelSmall,
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
           const SizedBox(height: 14),
           child,
@@ -751,12 +715,8 @@ class _FieldLabel extends StatelessWidget {
     final semantic = AppSemanticColors.of(context);
     return Text(
       text,
-      style: TextStyle(
-        fontFamily: AppTheme.bodyFont,
-        fontSize: 12.5,
-        fontWeight: FontWeight.w500,
-        color: semantic.textMuted,
-      ),
+      style: Theme.of(context).textTheme.labelMedium
+          ?.copyWith(color: semantic.textMuted),
     );
   }
 }
@@ -775,7 +735,6 @@ class _CompactMediaButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final semantic = AppSemanticColors.of(context);
-    final scheme = Theme.of(context).colorScheme;
     return Material(
       color: semantic.subtleSurface.withValues(alpha: 0.7),
       shape: RoundedRectangleBorder(
@@ -786,70 +745,21 @@ class _CompactMediaButton extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: SizedBox(
-          height: 44,
+          height: 48,
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 17, color: semantic.navy),
-              const SizedBox(width: 7),
-              Text(
-                label,
-                style: TextStyle(
-                  fontFamily: AppTheme.bodyFont,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  color: scheme.onSurface,
+              Icon(icon, size: 18, color: semantic.navy),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelLarge,
                 ),
               ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SelectablePill extends StatelessWidget {
-  const _SelectablePill({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    this.compact = false,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback? onTap;
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    final semantic = AppSemanticColors.of(context);
-    final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: selected ? semantic.silverFrost : scheme.surface,
-      shape: StadiumBorder(
-        side: BorderSide(
-          color: selected ? scheme.primary : semantic.border,
-          width: selected ? 1.3 : 1,
-        ),
-      ),
-      child: InkWell(
-        onTap: onTap,
-        customBorder: const StadiumBorder(),
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: compact ? 11 : 14,
-            vertical: compact ? 6.5 : 8.5,
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontFamily: AppTheme.bodyFont,
-              fontSize: compact ? 11.5 : 12.5,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-              color: selected ? scheme.primary : semantic.textMuted,
-            ),
           ),
         ),
       ),

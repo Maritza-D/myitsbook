@@ -436,7 +436,12 @@ class _RiwayatScreenState extends State<RiwayatScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      '${item.role}: ${item.otherUserName}',
+                      '${switch (item.role) {
+                        'Pembeli' => 'Penjual',
+                        'Penjual' => 'Pembeli',
+                        'Donatur' => 'Penerima',
+                        _ => 'Donatur',
+                      }}: ${item.otherUserName}',
                       style: theme.textTheme.bodySmall,
                     ),
                   ),

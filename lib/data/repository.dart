@@ -1,8 +1,10 @@
 import 'dart:async';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
+import 'package:myitsbook/core/config/supabase_config.dart';
 import 'package:myitsbook/data/models.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 
 class BookFilter {
   const BookFilter({
@@ -65,10 +67,7 @@ abstract class AppRepository {
   UserProfile? get currentProfile;
 
   Future<UserProfile?> restoreSession();
-  Future<UserProfile> signIn({
-    required String email,
-    required String password,
-  });
+  Future<UserProfile> signIn({required String email, required String password});
   Future<UserProfile?> registerStudent({
     required String nama,
     required String nrp,
@@ -83,6 +82,7 @@ abstract class AppRepository {
   });
   Future<void> resendSignupVerification(String email);
   Future<void> requestPasswordReset(String email);
+  Future<void> updatePassword(String newPassword);
   Future<void> signOut();
   Future<UserProfile> updateProfile({
     required String nama,
@@ -94,16 +94,25 @@ abstract class AppRepository {
   Future<List<BookItem>> fetchMyBooks();
   Future<BookItem?> fetchBookById(String bookId);
   Future<SellerInfo?> fetchSellerInfo(String sellerId);
+  Future<List<SellerReview>> fetchSellerReviews(String sellerId);
+  Future<Set<String>> fetchMyReviewedBookIds();
+
+  Future<SellerReview> submitSellerReview({
+    required String conversationId,
+    required int rating,
+    String? ulasan,
+  });
+
   Future<BookItem> createBook(BookPayload payload);
   Future<BookItem> updateBook(String bookId, BookPayload payload);
   Future<void> updateBookStatus(String bookId, BookStatus status);
   Future<void> deleteBook(String bookId);
   Future<void> updateBookStock(String bookId, int stok);
-  Future<List<Map<String, dynamic>>> fetchSellerTransactions();
-  Future<void> updateSellerTransactionStatus(
-  String transactionId,
-  String status,
-  );
+  Future<void> updateSellerOrderStatus({
+    required String orderId,
+    required HistoryType type,
+    required String status,
+  });
 
   Future<Set<String>> fetchWishlistIds();
   Future<List<BookItem>> fetchWishlistBooks();
@@ -111,8 +120,29 @@ abstract class AppRepository {
 
   Stream<List<ConversationSummary>> watchConversations();
   Future<ConversationSummary> getOrCreateConversation(BookItem book);
+  Future<ConversationSummary?> fetchConversationById(String conversationId);
+
+  /// Ajukan pembelian / pengambilan donasi: status buku menjadi Dalam Proses,
+  /// transaksi/donasi tercatat, pesan pengajuan terkirim, dan penjual menerima notifikasi.
+  Future<ConversationSummary> submitPurchaseRequest({
+    required BookItem book,
+    required String location,
+    String paymentMethod = 'COD',
+    String? note,
+    required String message,
+  });
+
   Stream<List<ChatMessage>> watchMessages(String conversationId);
-  Future<void> sendMessage(String conversationId, String text);
+  Future<String> uploadChatImage({
+  required String conversationId,
+  required Uint8List bytes,
+  required String fileName,
+});
+Future<void> sendMessage(
+  String conversationId,
+  String text, {
+  String? imageUrl,
+});
   Future<void> markConversationRead(String conversationId);
 
   Stream<List<AppNotification>> watchNotifications();
@@ -258,15 +288,20 @@ class SupabaseRepository implements AppRepository {
 
   @override
   Future<void> resendSignupVerification(String email) async {
-    await _client.auth.resend(
-      type: OtpType.signup,
-      email: email.trim(),
-    );
+    await _client.auth.resend(type: OtpType.signup, email: email.trim());
   }
 
   @override
   Future<void> requestPasswordReset(String email) async {
-    await _client.auth.resetPasswordForEmail(email.trim());
+    await _client.auth.resetPasswordForEmail(
+      email.trim(),
+      redirectTo: kIsWeb ? null : SupabaseConfig.resetPasswordRedirectUrl,
+    );
+  }
+
+  @override
+  Future<void> updatePassword(String newPassword) async {
+    await _client.auth.updateUser(UserAttributes(password: newPassword));
   }
 
   @override
@@ -371,6 +406,39 @@ class SupabaseRepository implements AppRepository {
     return data == null ? null : SellerInfo.fromMap(data);
   }
 
+  @override
+  Future<List<SellerReview>> fetchSellerReviews(String sellerId) async {
+    final rows = await _client
+        .from('reviews')
+        .select()
+        .eq('seller_id', sellerId)
+        .order('created_at', ascending: false);
+
+    return rows.map(SellerReview.fromMap).toList();
+  }
+
+  @override
+  Future<SellerReview> submitSellerReview({
+    required String conversationId,
+    required int rating,
+    String? ulasan,
+  }) async {
+    if (rating < 1 || rating > 5) {
+      throw Exception('Rating harus antara 1 sampai 5.');
+    }
+
+    final result = await _client.rpc(
+      'submit_seller_review',
+      params: {
+        'p_conversation_id': conversationId,
+        'p_rating': rating,
+        'p_ulasan': ulasan?.trim(),
+      },
+    );
+
+    return SellerReview.fromMap(Map<String, dynamic>.from(result as Map));
+  }
+
   Future<String> _uploadCoverIfProvided(BookPayload payload) async {
     if (payload.coverBytes == null) {
       final existing = payload.existingFotoUrl;
@@ -383,11 +451,13 @@ class SupabaseRepository implements AppRepository {
     final mime = isPng ? 'image/png' : 'image/jpeg';
     final path = '$_uid/${DateTime.now().millisecondsSinceEpoch}.$ext';
 
-    await _client.storage.from('book-covers').uploadBinary(
-      path,
-      payload.coverBytes!,
-      fileOptions: FileOptions(contentType: mime, upsert: true),
-    );
+    await _client.storage
+        .from('book-covers')
+        .uploadBinary(
+          path,
+          payload.coverBytes!,
+          fileOptions: FileOptions(contentType: mime, upsert: true),
+        );
     return _client.storage.from('book-covers').getPublicUrl(path);
   }
 
@@ -403,7 +473,9 @@ class SupabaseRepository implements AppRepository {
           'kondisi': payload.kondisi,
           'deskripsi': payload.deskripsi.trim(),
           'jenis_listing': payload.jenisListing.dbValue,
-          'harga': payload.jenisListing == ListingType.donasi ? 0 : payload.harga,
+          'harga': payload.jenisListing == ListingType.donasi
+              ? 0
+              : payload.harga,
           'foto_url': fotoUrl,
           'nama_penjual': payload.namaPenjual.trim(),
           'kontak_wa': payload.kontakWa.trim(),
@@ -425,7 +497,9 @@ class SupabaseRepository implements AppRepository {
           'kondisi': payload.kondisi,
           'deskripsi': payload.deskripsi.trim(),
           'jenis_listing': payload.jenisListing.dbValue,
-          'harga': payload.jenisListing == ListingType.donasi ? 0 : payload.harga,
+          'harga': payload.jenisListing == ListingType.donasi
+              ? 0
+              : payload.harga,
           'foto_url': fotoUrl,
           'nama_penjual': payload.namaPenjual.trim(),
           'kontak_wa': payload.kontakWa.trim(),
@@ -461,43 +535,35 @@ class SupabaseRepository implements AppRepository {
   }
 
   @override
-  Future<List<Map<String, dynamic>>> fetchSellerTransactions() async {
-    final rows = await _client
-        .from('transactions')
-        .select('''
-          id,
-          book_id,
-          buyer_id,
-          price,
-          status,
-          created_at,
-          books (
-            judul,
-            foto_url
-          )
-        ''')
-        .eq('seller_id', _uid)
-        .order('created_at', ascending: false);
-
-    return rows.map((row) => Map<String, dynamic>.from(row)).toList();
-  }
-
-  @override
-  Future<void> updateSellerTransactionStatus(
-    String transactionId,
-    String status,
-  ) async {
+  Future<void> updateSellerOrderStatus({
+    required String orderId,
+    required HistoryType type,
+    required String status,
+  }) async {
     if (!['selesai', 'dibatalkan'].contains(status)) {
       throw Exception('Status pesanan tidak valid.');
     }
 
-    await _client.rpc(
-      'seller_update_transaction_status',
-      params: {
-        'p_transaction_id': transactionId,
-        'p_status': status,
-      },
-    );
+    if (type == HistoryType.donation) {
+      await _client.rpc(
+        'seller_update_donation_status',
+        params: {'p_donation_id': orderId, 'p_status': status},
+      );
+    } else {
+      await _client.rpc(
+        'seller_update_transaction_status',
+        params: {'p_transaction_id': orderId, 'p_status': status},
+      );
+    }
+  }
+
+  @override
+  Future<Set<String>> fetchMyReviewedBookIds() async {
+    final rows = await _client
+        .from('reviews')
+        .select('book_id')
+        .eq('reviewer_id', _uid);
+    return rows.map((r) => r['book_id'] as String?).whereType<String>().toSet();
   }
 
   @override
@@ -543,7 +609,10 @@ class SupabaseRepository implements AppRepository {
       await _client.from('wishlists').delete().eq('id', existing['id']);
       return false;
     }
-    await _client.from('wishlists').insert({'user_id': _uid, 'book_id': bookId});
+    await _client.from('wishlists').insert({
+      'user_id': _uid,
+      'book_id': bookId,
+    });
     return true;
   }
 
@@ -573,7 +642,8 @@ class SupabaseRepository implements AppRepository {
         .select('id, nama')
         .inFilter('id', otherIds);
     final nameMap = {
-      for (final p in profileRows) p['id'] as String: (p['nama'] ?? 'Mahasiswa') as String,
+      for (final p in profileRows)
+        p['id'] as String: (p['nama'] ?? 'Mahasiswa') as String,
     };
 
     final unreadRows = await _client
@@ -602,8 +672,12 @@ class SupabaseRepository implements AppRepository {
         bookTitle: (book?['judul'] ?? 'Buku ITS') as String,
         bookFotoUrl: (book?['foto_url'] ?? '') as String,
         bookHarga: ((book?['harga'] ?? 0) as num).toInt(),
-        bookJenis: ListingType.fromDb((book?['jenis_listing'] ?? 'jual') as String),
-        bookStatus: BookStatus.fromDb((book?['status'] ?? 'tersedia') as String),
+        bookJenis: ListingType.fromDb(
+          (book?['jenis_listing'] ?? 'jual') as String,
+        ),
+        bookStatus: BookStatus.fromDb(
+          (book?['status'] ?? 'tersedia') as String,
+        ),
         otherUserName: nameMap[otherId] ?? 'Mahasiswa ITS',
         lastMessage: (r['last_message'] ?? '') as String,
         lastMessageSenderId: r['last_message_sender_id'] as String?,
@@ -653,6 +727,48 @@ class SupabaseRepository implements AppRepository {
   }
 
   @override
+  Future<ConversationSummary?> fetchConversationById(
+    String conversationId,
+  ) async {
+    final row = await _client
+        .from('conversations')
+        .select()
+        .eq('id', conversationId)
+        .maybeSingle();
+    if (row == null) return null;
+    final hydrated = await _hydrateConversations([row]);
+    return hydrated.isEmpty ? null : hydrated.first;
+  }
+
+  @override
+  Future<ConversationSummary> submitPurchaseRequest({
+    required BookItem book,
+    required String location,
+    String paymentMethod = 'COD',
+    String? note,
+    required String message,
+  }) async {
+    final cleanNote = (note ?? '').trim();
+    final convId = await _client.rpc(
+      'submit_checkout_order',
+      params: {
+        'p_book_id': book.id,
+        'p_lokasi': location.trim(),
+        'p_metode_pembayaran': paymentMethod,
+        'p_catatan': cleanNote.isEmpty ? null : cleanNote,
+        'p_pesan': message,
+      },
+    );
+    final row = await _client
+        .from('conversations')
+        .select()
+        .eq('id', convId as String)
+        .single();
+    final hydrated = await _hydrateConversations([row]);
+    return hydrated.first;
+  }
+
+  @override
   Stream<List<ChatMessage>> watchMessages(String conversationId) {
     return _client
         .from('messages')
@@ -663,15 +779,44 @@ class SupabaseRepository implements AppRepository {
   }
 
   @override
-  Future<void> sendMessage(String conversationId, String text) async {
-    final clean = text.trim();
-    if (clean.isEmpty) return;
-    await _client.from('messages').insert({
-      'conversation_id': conversationId,
-      'sender_id': _uid,
-      'isi': clean,
-    });
-  }
+Future<String> uploadChatImage({
+  required String conversationId,
+  required Uint8List bytes,
+  required String fileName,
+}) async {
+  final isPng = fileName.toLowerCase().endsWith('.png');
+  final ext = isPng ? 'png' : 'jpg';
+  final mime = isPng ? 'image/png' : 'image/jpeg';
+  final path =
+      '$_uid/$conversationId/${DateTime.now().millisecondsSinceEpoch}.$ext';
+
+  await _client.storage
+      .from('chat-images')
+      .uploadBinary(
+        path,
+        bytes,
+        fileOptions: FileOptions(contentType: mime, upsert: false),
+      );
+  return _client.storage.from('chat-images').getPublicUrl(path);
+}
+
+@override
+Future<void> sendMessage(
+  String conversationId,
+  String text, {
+  String? imageUrl,
+}) async {
+  final clean = text.trim();
+  final cleanImage = (imageUrl ?? '').trim();
+  if (clean.isEmpty && cleanImage.isEmpty) return;
+
+  await _client.from('messages').insert({
+    'conversation_id': conversationId,
+    'sender_id': _uid,
+    'isi': clean,
+    if (cleanImage.isNotEmpty) 'image_url': cleanImage,
+  });
+}
 
   @override
   Future<void> markConversationRead(String conversationId) async {
@@ -724,6 +869,10 @@ class SupabaseRepository implements AppRepository {
           seller_id,
           price,
           status,
+          metode_pembayaran,
+          lokasi_serah_terima,
+          catatan,
+          conversation_id,
           created_at,
           books (
             judul,
@@ -741,6 +890,9 @@ class SupabaseRepository implements AppRepository {
           donor_id,
           receiver_id,
           status,
+          lokasi_serah_terima,
+          catatan,
+          conversation_id,
           created_at,
           books (
             judul,
@@ -749,41 +901,61 @@ class SupabaseRepository implements AppRepository {
           )
         ''')
         .or('donor_id.eq.$uid,receiver_id.eq.$uid');
-
-    // Kumpulkan id lawan transaksi/donasi, lalu ambil namanya sekali jalan
-    // lewat view seller_profiles (sama seperti di _hydrateConversations).
+    
+    // Kumpulkan ID lawan transaksi/donasi.
+    // Nama pengguna diambil melalui seller_profiles.
     final otherIds = <String>{};
+
     for (final row in transactions) {
-      final other = row['buyer_id'] == uid ? row['seller_id'] : row['buyer_id'];
+      final other = row['buyer_id'] == uid
+          ? row['seller_id']
+          : row['buyer_id'];
+
       if (other is String) otherIds.add(other);
     }
+
     for (final row in donations) {
-      final other = row['donor_id'] == uid ? row['receiver_id'] : row['donor_id'];
+      final other = row['donor_id'] == uid
+          ? row['receiver_id']
+          : row['donor_id'];
+
       if (other is String) otherIds.add(other);
     }
 
     final nameMap = <String, String>{};
+
     if (otherIds.isNotEmpty) {
       final profileRows = await _client
           .from('seller_profiles')
           .select('id, nama')
           .inFilter('id', otherIds.toList());
-      for (final p in profileRows) {
-        nameMap[p['id'] as String] = (p['nama'] ?? 'Mahasiswa ITS') as String;
+
+      for (final profile in profileRows) {
+        final id = profile['id'];
+        if (id is String) {
+          nameMap[id] = (profile['nama'] ?? 'Mahasiswa ITS').toString();
+        }
       }
     }
 
+    // Mengambil data buku dengan aman.
     Map<String, dynamic> bookOf(Map<String, dynamic> row) {
       final raw = row['books'];
-      return raw is Map<String, dynamic> ? raw : const <String, dynamic>{};
+      return raw is Map<String, dynamic>
+          ? raw
+          : const <String, dynamic>{};
     }
 
     final result = <HistoryItem>[];
 
+    // Mengolah data transaksi jual-beli.
     for (final row in transactions) {
       final book = bookOf(row);
       final isBuyer = row['buyer_id'] == uid;
-      final otherId = (isBuyer ? row['seller_id'] : row['buyer_id']) as String?;
+
+      final otherId = (isBuyer
+          ? row['seller_id']
+          : row['buyer_id']) as String?;
 
       result.add(
         HistoryItem(
@@ -793,22 +965,33 @@ class SupabaseRepository implements AppRepository {
           category: (book['kategori'] ?? '') as String,
           coverUrl: (book['foto_url'] ?? '') as String,
           otherUserName: nameMap[otherId] ?? 'Mahasiswa ITS',
+          otherUserId: otherId,
+          conversationId: row['conversation_id'] as String?,
           role: isBuyer ? 'Pembeli' : 'Penjual',
           price: ((row['price'] ?? 0) as num).toInt(),
           type: HistoryType.transaction,
-          status: (row['status'] ?? '').toString(),
-          createdAt:
-              DateTime.tryParse((row['created_at'] ?? '').toString()) ??
+          status: (row['status'] ?? 'dalam_proses').toString(),
+          paymentMethod: (row['metode_pembayaran'] ?? 'COD').toString(),
+          handoverLocation:
+              (row['lokasi_serah_terima'] ?? '').toString(),
+          note: row['catatan'] as String?,
+          isIncoming: !isBuyer,
+          createdAt: DateTime.tryParse(
+                (row['created_at'] ?? '').toString(),
+              ) ??
               DateTime.now(),
         ),
       );
     }
 
+    // Mengolah data donasi.
     for (final row in donations) {
       final book = bookOf(row);
       final isDonor = row['donor_id'] == uid;
-      final otherId =
-          (isDonor ? row['receiver_id'] : row['donor_id']) as String?;
+
+      final otherId = (isDonor
+          ? row['receiver_id']
+          : row['donor_id']) as String?;
 
       result.add(
         HistoryItem(
@@ -818,12 +1001,20 @@ class SupabaseRepository implements AppRepository {
           category: (book['kategori'] ?? '') as String,
           coverUrl: (book['foto_url'] ?? '') as String,
           otherUserName: nameMap[otherId] ?? 'Mahasiswa ITS',
+          otherUserId: otherId,
+          conversationId: row['conversation_id'] as String?,
           role: isDonor ? 'Donatur' : 'Penerima Donasi',
           price: 0,
           type: HistoryType.donation,
-          status: (row['status'] ?? '').toString(),
-          createdAt:
-              DateTime.tryParse((row['created_at'] ?? '').toString()) ??
+          status: (row['status'] ?? 'dalam_proses').toString(),
+          paymentMethod: 'Donasi',
+          handoverLocation:
+              (row['lokasi_serah_terima'] ?? '').toString(),
+          note: row['catatan'] as String?,
+          isIncoming: isDonor,
+          createdAt: DateTime.tryParse(
+                (row['created_at'] ?? '').toString(),
+              ) ??
               DateTime.now(),
         ),
       );
@@ -832,8 +1023,6 @@ class SupabaseRepository implements AppRepository {
     result.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return result;
   }
-
-
 
   @override
   void dispose() {}
@@ -882,6 +1071,8 @@ class DemoRepository implements AppRepository {
   final List<_DemoConv> _convs = [];
   final List<ChatMessage> _messages = [];
   final List<AppNotification> _notifications = [];
+  final List<SellerReview> _reviews = [];
+  final List<HistoryItem> _history = [];
   int _seq = 100;
 
   static const UserProfile defaultStudent = UserProfile(
@@ -985,7 +1176,8 @@ class DemoRepository implements AppRepository {
         judul: 'Algoritma & Pemrograman Dart Flutter',
         kategori: 'Buku Kuliah',
         kondisi: 'Seperti Baru',
-        deskripsi: 'Modul praktikum pemrograman bergerak bersih dan siap pakai.',
+        deskripsi:
+            'Modul praktikum pemrograman bergerak bersih dan siap pakai.',
         jenisListing: ListingType.jual,
         harga: 55000,
         fotoUrl: '',
@@ -1129,6 +1321,13 @@ class DemoRepository implements AppRepository {
   Future<void> requestPasswordReset(String email) async {}
 
   @override
+  Future<void> updatePassword(String newPassword) async {
+    if (newPassword.length < 6) {
+      throw Exception('Kata sandi minimal 6 karakter.');
+    }
+  }
+
+  @override
   Future<void> signOut() async {
     _current = null;
     _emit();
@@ -1217,6 +1416,85 @@ class DemoRepository implements AppRepository {
   }
 
   @override
+  Future<List<SellerReview>> fetchSellerReviews(String sellerId) async {
+    return _reviews.where((review) => review.sellerId == sellerId).toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  }
+
+  @override
+  Future<SellerReview> submitSellerReview({
+    required String conversationId,
+    required int rating,
+    String? ulasan,
+  }) async {
+    if (rating < 1 || rating > 5) {
+      throw Exception('Rating harus antara 1 sampai 5.');
+    }
+
+    final uid = _current?.id;
+    if (uid == null) {
+      throw Exception('Silakan login terlebih dahulu.');
+    }
+
+    final matches = _convs.where((c) => c.id == conversationId);
+    if (matches.isEmpty) {
+      throw Exception('Percakapan tidak ditemukan.');
+    }
+
+    final conv = matches.first;
+
+    if (conv.buyerId != uid) {
+      throw Exception('Hanya pembeli yang dapat memberikan ulasan.');
+    }
+
+    final books = _books.where((b) => b.id == conv.bookId);
+
+    if (books.isEmpty ||
+        (books.first.status != BookStatus.selesai &&
+            books.first.status != BookStatus.terjual)) {
+      throw Exception('Buku belum selesai terjual.');
+    }
+
+    if (_reviews.any((r) => r.reviewerId == uid && r.bookId == conv.bookId)) {
+      throw Exception('Kamu sudah memberikan ulasan untuk buku ini.');
+    }
+
+    final review = SellerReview(
+      id: 'review-${++_seq}',
+      reviewerId: uid,
+      sellerId: conv.sellerId,
+      bookId: conv.bookId,
+      rating: rating,
+      ulasan: ulasan?.trim().isEmpty ?? true ? null : ulasan!.trim(),
+      createdAt: DateTime.now(),
+    );
+
+    _reviews.add(review);
+
+    final sellerReviews = _reviews
+        .where((r) => r.sellerId == conv.sellerId)
+        .toList();
+
+    final average =
+        sellerReviews.fold<int>(0, (total, r) => total + r.rating) /
+        sellerReviews.length;
+
+    final seller = _sellers[conv.sellerId];
+    if (seller != null) {
+      _sellers[conv.sellerId] = SellerInfo(
+        id: seller.id,
+        nama: seller.nama,
+        jurusan: seller.jurusan,
+        statusVerifikasi: seller.statusVerifikasi,
+        ratingRata2: double.parse(average.toStringAsFixed(1)),
+      );
+    }
+
+    _emit();
+    return review;
+  }
+
+  @override
   Future<BookItem> createBook(BookPayload payload) async {
     final uid = _current?.id ?? 'demo-user';
     final item = BookItem(
@@ -1283,16 +1561,47 @@ class DemoRepository implements AppRepository {
   }
 
   @override
-  Future<List<Map<String, dynamic>>> fetchSellerTransactions() async {
-    return [];
+  Future<Set<String>> fetchMyReviewedBookIds() async {
+    final uid = _current?.id ?? 'demo-user';
+    return _reviews
+        .where((r) => r.reviewerId == uid && r.bookId != null)
+        .map((r) => r.bookId!)
+        .toSet();
   }
 
   @override
-  Future<void> updateSellerTransactionStatus(
-    String transactionId,
-    String status,
-  ) async {
-    // Belum ada data transaksi pada DemoRepository.
+  Future<void> updateSellerOrderStatus({
+    required String orderId,
+    required HistoryType type,
+    required String status,
+  }) async {
+    if (!['selesai', 'dibatalkan'].contains(status)) {
+      throw Exception('Status pesanan tidak valid.');
+    }
+
+    final idx = _history.indexWhere((h) => h.id == orderId);
+    if (idx == -1) return;
+
+    final item = _history[idx];
+
+    if (item.status != 'dalam_proses') {
+      throw Exception('Pesanan ini sudah diproses sebelumnya.');
+    }
+    _history[idx] = item.copyWith(status: status);
+    final bIdx = _books.indexWhere((b) => b.id == item.bookId);
+    if (bIdx != -1) {
+      if (status == 'selesai') {
+        _books[bIdx] = _books[bIdx].copyWith(
+          status: type == HistoryType.donation
+              ? BookStatus.selesai
+              : BookStatus.terjual,
+          stok: (_books[bIdx].stok - 1).clamp(0, 999),
+        );
+      } else if (status == 'dibatalkan') {
+        _books[bIdx] = _books[bIdx].copyWith(status: BookStatus.tersedia);
+      }
+    }
+    _emit();
   }
 
   @override
@@ -1331,9 +1640,8 @@ class DemoRepository implements AppRepository {
         (b) => b.id == c.bookId,
         orElse: () => _books.first,
       );
-      final convMsgs =
-          _messages.where((m) => m.conversationId == c.id).toList()
-            ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+      final convMsgs = _messages.where((m) => m.conversationId == c.id).toList()
+        ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
       final last = convMsgs.isEmpty ? null : convMsgs.last;
       final unread = convMsgs
           .where((m) => m.senderId != uid && !m.isRead)
@@ -1400,32 +1708,104 @@ class DemoRepository implements AppRepository {
   }
 
   @override
+  Future<ConversationSummary?> fetchConversationById(
+    String conversationId,
+  ) async {
+    final list = _buildConvList().where((c) => c.id == conversationId);
+    return list.isEmpty ? null : list.first;
+  }
+
+  @override
+  Future<ConversationSummary> submitPurchaseRequest({
+    required BookItem book,
+    required String location,
+    String paymentMethod = 'COD',
+    String? note,
+    required String message,
+  }) async {
+    final uid = _current?.id ?? 'demo-user';
+    final idx = _books.indexWhere((b) => b.id == book.id);
+    if (idx == -1) {
+      throw Exception('Buku tidak ditemukan atau sudah dihapus.');
+    }
+    if (_books[idx].sellerId == uid) {
+      throw Exception(
+        'Anda tidak dapat mengajukan pembelian atas buku sendiri.',
+      );
+    }
+    if (_books[idx].status != BookStatus.tersedia) {
+      throw Exception('Buku ini sudah tidak tersedia.');
+    }
+    final conv = await getOrCreateConversation(book);
+    await sendMessage(conv.id, message);
+    _books[idx] = _books[idx].copyWith(status: BookStatus.dalamProses);
+    _history.insert(
+      0,
+      HistoryItem(
+        id: 'order-${++_seq}',
+        bookId: book.id,
+        bookTitle: book.judul,
+        category: book.kategori,
+        coverUrl: book.fotoUrl,
+        otherUserName: book.namaPenjual,
+        otherUserId: book.sellerId,
+        conversationId: conv.id,
+        role: book.isDonation ? 'Penerima Donasi' : 'Pembeli',
+        price: book.isDonation ? 0 : book.harga,
+        type: book.isDonation ? HistoryType.donation : HistoryType.transaction,
+        status: 'dalam_proses',
+        paymentMethod: book.isDonation ? 'Donasi' : paymentMethod,
+        handoverLocation: location,
+        note: note,
+        isIncoming: false,
+        createdAt: DateTime.now(),
+      ),
+    );
+    _emit();
+    return _buildConvList().firstWhere((s) => s.id == conv.id);
+  }
+
+  @override
   Stream<List<ChatMessage>> watchMessages(String conversationId) {
     return _reactiveStream(() {
-      return _messages
-          .where((m) => m.conversationId == conversationId)
-          .toList()
+      return _messages.where((m) => m.conversationId == conversationId).toList()
         ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
     });
   }
 
   @override
-  Future<void> sendMessage(String conversationId, String text) async {
-    final clean = text.trim();
-    if (clean.isEmpty) return;
-    final uid = _current?.id ?? 'demo-user';
-    _messages.add(
-      ChatMessage(
-        id: 'msg-${++_seq}',
-        conversationId: conversationId,
-        senderId: uid,
-        isi: clean,
-        isRead: false,
-        createdAt: DateTime.now(),
-      ),
-    );
-    _emit();
-  }
+Future<String> uploadChatImage({
+  required String conversationId,
+  required Uint8List bytes,
+  required String fileName,
+}) async {
+  return 'https://example.com/demo-chat-${++_seq}.jpg';
+}
+
+@override
+Future<void> sendMessage(
+  String conversationId,
+  String text, {
+  String? imageUrl,
+}) async {
+  final clean = text.trim();
+  final cleanImage = (imageUrl ?? '').trim();
+  if (clean.isEmpty && cleanImage.isEmpty) return;
+
+  final uid = _current?.id ?? 'demo-user';
+  _messages.add(
+    ChatMessage(
+      id: 'msg-${++_seq}',
+      conversationId: conversationId,
+      senderId: uid,
+      isi: clean,
+      isRead: false,
+      createdAt: DateTime.now(),
+      imageUrl: cleanImage.isEmpty ? null : cleanImage,
+    ),
+  );
+  _emit();
+}
 
   @override
   Future<void> markConversationRead(String conversationId) async {
@@ -1443,6 +1823,7 @@ class DemoRepository implements AppRepository {
           isi: m.isi,
           isRead: true,
           createdAt: m.createdAt,
+          imageUrl: m.imageUrl,
         );
         changed = true;
       }
@@ -1496,7 +1877,9 @@ class DemoRepository implements AppRepository {
 
   @override
   Future<List<HistoryItem>> fetchHistory() async {
-    return [];
+    final list = List<HistoryItem>.from(_history)
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return list;
   }
 
   @override
@@ -1520,5 +1903,3 @@ class _DemoConv {
   final String bookId;
   final DateTime updatedAt;
 }
-
-

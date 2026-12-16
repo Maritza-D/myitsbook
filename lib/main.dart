@@ -6,6 +6,7 @@ import 'package:myitsbook/core/theme/app_theme.dart';
 import 'package:myitsbook/data/models.dart';
 import 'package:myitsbook/data/repository.dart';
 import 'package:myitsbook/features/auth/auth_screen.dart';
+import 'package:myitsbook/features/auth/forgot_password_screen.dart';
 import 'package:myitsbook/features/shell/app_shell.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -17,6 +18,10 @@ Future<void> main() async {
     await Supabase.initialize(
       url: SupabaseConfig.url,
       publishableKey: SupabaseConfig.publishableKey,
+      // Implicit flow memastikan deep link pemulihan bekerja lintas cold-start tanpa code_verifier PKCE.
+      authOptions: const FlutterAuthClientOptions(
+        authFlowType: AuthFlowType.implicit,
+      ),
     );
     repository = SupabaseRepository(Supabase.instance.client);
   } else {
@@ -36,9 +41,11 @@ class MyITSBookApp extends StatefulWidget {
 }
 
 class _MyITSBookAppState extends State<MyITSBookApp> {
+  final _navigatorKey = GlobalKey<NavigatorState>();
   late AppRepository _repo;
   UserProfile? _profile;
   bool _restoring = true;
+  bool _passwordRecovery = false;
   ThemeMode _themeMode = ThemeMode.system;
   StreamSubscription<AuthState>? _authSub;
 
@@ -48,8 +55,34 @@ class _MyITSBookAppState extends State<MyITSBookApp> {
     _repo = widget.repository;
     _restore();
     if (SupabaseConfig.isConfigured && !_repo.isDemoMode) {
-      _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((_) {
-        _restore();
+      _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((
+        data,
+      ) {
+        if (data.event == AuthChangeEvent.passwordRecovery) {
+          if (mounted) {
+            _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+            setState(() {
+              _passwordRecovery = true;
+              _restoring = false;
+            });
+          }
+          return;
+        }
+        if (data.event == AuthChangeEvent.signedOut) {
+          if (mounted) {
+            setState(() {
+              _profile = null;
+              _passwordRecovery = false;
+              _restoring = false;
+            });
+          }
+          return;
+        }
+        if (!_passwordRecovery &&
+            (data.event == AuthChangeEvent.signedIn ||
+                data.event == AuthChangeEvent.userUpdated)) {
+          _restore();
+        }
       });
     }
   }
@@ -84,6 +117,7 @@ class _MyITSBookAppState extends State<MyITSBookApp> {
     if (mounted) {
       setState(() {
         _profile = null;
+        _passwordRecovery = false;
       });
     }
   }
@@ -94,6 +128,19 @@ class _MyITSBookAppState extends State<MyITSBookApp> {
     if (_restoring) {
       home = const Scaffold(
         body: Center(child: CircularProgressIndicator()),
+      );
+    } else if (_passwordRecovery) {
+      home = ForgotPasswordScreen(
+        repository: _repo,
+        startAtNewPassword: true,
+        onPasswordUpdated: () {
+          if (mounted) {
+            setState(() {
+              _passwordRecovery = false;
+              _profile = null;
+            });
+          }
+        },
       );
     } else if (_profile == null) {
       home = AuthScreen(
@@ -112,6 +159,7 @@ class _MyITSBookAppState extends State<MyITSBookApp> {
     }
 
     return MaterialApp(
+      navigatorKey: _navigatorKey,
       title: 'MyITSBook',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,

@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:myitsbook/core/theme/app_theme.dart';
+import 'package:myitsbook/core/utils/date_labels.dart';
 import 'package:myitsbook/core/utils/error_mapper.dart';
 import 'package:myitsbook/core/utils/formatters.dart';
 import 'package:myitsbook/core/widgets/app_bottom_sheet.dart';
 import 'package:myitsbook/core/widgets/book_card.dart';
+import 'package:myitsbook/core/widgets/review_sheet.dart';
 import 'package:myitsbook/data/models.dart';
 import 'package:myitsbook/data/repository.dart';
 
@@ -31,8 +34,12 @@ class ChatRoomScreen extends StatefulWidget {
 class _ChatRoomScreenState extends State<ChatRoomScreen> {
   final _msgCtrl = TextEditingController();
   final _scrollCtrl = ScrollController();
+  final _picker = ImagePicker();
+
   late BookStatus _bookStatus;
   bool _sending = false;
+  XFile? _pendingImage;
+  Uint8List? _pendingImageBytes;
 
   bool get _isSeller => widget.conversation.sellerId == widget.profile.id;
 
@@ -53,14 +60,142 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     super.dispose();
   }
 
+  Future<void> _showAttachmentOptions() async {
+    final source = await showAppBottomSheet<ImageSource>(
+      context: context,
+      builder: (ctx) {
+        final semantic = AppSemanticColors.of(ctx);
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Lampirkan Foto',
+                style: Theme.of(ctx).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                leading: Icon(
+                  Icons.photo_library_outlined,
+                  color: semantic.navy,
+                ),
+                title: const Text('Pilih dari Galeri'),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                onTap: () => Navigator.of(ctx).pop(ImageSource.gallery),
+              ),
+              ListTile(
+                leading: Icon(Icons.camera_alt_outlined, color: semantic.navy),
+                title: const Text('Ambil Foto Kamera'),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                onTap: () => Navigator.of(ctx).pop(ImageSource.camera),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+
+    if (source == null) return;
+    try {
+      final picked = await _picker.pickImage(
+        source: source,
+        maxWidth: 1280,
+        imageQuality: 80,
+      );
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      if (!mounted) return;
+      setState(() {
+        _pendingImage = picked;
+        _pendingImageBytes = bytes;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(mapAppError(e))));
+    }
+  }
+
+  void _clearPendingImage() {
+    setState(() {
+      _pendingImage = null;
+      _pendingImageBytes = null;
+    });
+  }
+
+  void _openImagePreview(String url) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog.fullscreen(
+        backgroundColor: Colors.black,
+        child: Stack(
+          children: [
+            Center(
+              child: InteractiveViewer(
+                minScale: 0.8,
+                maxScale: 4.0,
+                child: Image.network(url, fit: BoxFit.contain),
+              ),
+            ),
+            SafeArea(
+              child: Align(
+                alignment: Alignment.topRight,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: IconButton(
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.black54,
+                    ),
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      color: Colors.white,
+                      size: 26,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _send() async {
     final text = _msgCtrl.text.trim();
-    if (text.isEmpty || _sending) return;
+    final imageFile = _pendingImage;
+    final imageBytes = _pendingImageBytes;
+
+    if ((text.isEmpty && imageBytes == null) || _sending) return;
+
     HapticFeedback.lightImpact();
     setState(() => _sending = true);
     _msgCtrl.clear();
+    _clearPendingImage();
+
     try {
-      await widget.repository.sendMessage(widget.conversation.id, text);
+      String? uploadedUrl;
+      if (imageFile != null && imageBytes != null) {
+        uploadedUrl = await widget.repository.uploadChatImage(
+          conversationId: widget.conversation.id,
+          bytes: imageBytes,
+          fileName: imageFile.name,
+        );
+      }
+
+      await widget.repository.sendMessage(
+        widget.conversation.id,
+        text,
+        imageUrl: uploadedUrl,
+      );
+
       await Future<void>.delayed(const Duration(milliseconds: 80));
       if (_scrollCtrl.hasClients) {
         _scrollCtrl.animateTo(
@@ -72,71 +207,23 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     } catch (e) {
       if (!mounted) return;
       _msgCtrl.text = text;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(mapAppError(e))),
-      );
+      setState(() {
+        _pendingImage = imageFile;
+        _pendingImageBytes = imageBytes;
+      });
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(mapAppError(e))));
     } finally {
       if (mounted) setState(() => _sending = false);
     }
   }
 
   Future<void> _pickBookStatus() async {
-    final isDonasi = widget.conversation.bookJenis == ListingType.donasi;
-    final options = [
-      BookStatus.tersedia,
-      BookStatus.dalamProses,
-      isDonasi ? BookStatus.selesai : BookStatus.terjual,
-    ];
-    final chosen = await showAppBottomSheet<BookStatus>(
+    final chosen = await showBookStatusSheet(
       context: context,
-      builder: (ctx) {
-        final semantic = AppSemanticColors.of(ctx);
-        final scheme = Theme.of(ctx).colorScheme;
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(22, 4, 22, 22),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Ubah Status Buku',
-                style: Theme.of(ctx).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                widget.conversation.bookTitle,
-                style: Theme.of(ctx).textTheme.bodySmall,
-              ),
-              const SizedBox(height: 16),
-              for (final s in options) ...[
-                ListTile(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    side: BorderSide(
-                      color: s == _bookStatus
-                          ? scheme.primary
-                          : semantic.border,
-                      width: s == _bookStatus ? 1.5 : 1,
-                    ),
-                  ),
-                  tileColor: s == _bookStatus
-                      ? semantic.silverFrost
-                      : scheme.surface,
-                  title: Text(
-                    s.label,
-                    style: Theme.of(ctx).textTheme.titleSmall,
-                  ),
-                  trailing: s == _bookStatus
-                      ? Icon(Icons.check_circle_rounded, color: scheme.primary)
-                      : null,
-                  onTap: () => Navigator.of(ctx).pop(s),
-                ),
-                const SizedBox(height: 10),
-              ],
-            ],
-          ),
-        );
-      },
+      subtitle: widget.conversation.bookTitle,
+      currentStatus: _bookStatus,
+      isDonation: widget.conversation.bookJenis == ListingType.donasi,
     );
     if (chosen == null || chosen == _bookStatus) return;
     try {
@@ -152,9 +239,59 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(mapAppError(e))),
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(mapAppError(e))));
+    }
+  }
+
+  Future<void> _showReviewDialog() async {
+    if (_isSeller) return;
+
+    if (_bookStatus != BookStatus.terjual &&
+        _bookStatus != BookStatus.selesai) {
+      return;
+    }
+
+    try {
+      final reviews = await widget.repository.fetchSellerReviews(
+        widget.conversation.sellerId,
       );
+
+      if (!mounted) return;
+
+      final alreadyReviewed = reviews.any(
+        (review) =>
+            review.reviewerId == widget.profile.id &&
+            review.bookId == widget.conversation.bookId,
+      );
+
+      if (alreadyReviewed) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Kamu sudah memberikan ulasan untuk buku ini.'),
+          ),
+        );
+        return;
+      }
+
+      final saved = await showSellerReviewSheet(
+        context: context,
+        repository: widget.repository,
+        conversationId: widget.conversation.id,
+        sellerName: widget.conversation.otherUserName,
+        bookTitle: widget.conversation.bookTitle,
+      );
+      if (saved && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Terima kasih! Rating dan ulasan berhasil dikirim.'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(mapAppError(e))));
     }
   }
 
@@ -202,12 +339,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                 conv.otherUserName.isNotEmpty
                     ? conv.otherUserName[0].toUpperCase()
                     : 'M',
-                style: TextStyle(
-                  fontFamily: AppTheme.displayFont,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: semantic.navy,
-                ),
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(color: semantic.navy),
               ),
             ),
             const SizedBox(width: 11),
@@ -219,12 +352,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                     conv.otherUserName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: AppTheme.bodyFont,
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w600,
-                      color: scheme.onSurface,
-                    ),
+                    style: Theme.of(context).textTheme.titleSmall,
                   ),
                   Row(
                     children: [
@@ -237,10 +365,13 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                         ),
                       ),
                       const SizedBox(width: 5),
-                      Text(
-                        _isSeller ? 'Pembeli · ITS' : 'Penjual · ITS',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: semantic.textMuted,
+                      Expanded(
+                        child: Text(
+                          _isSeller ? 'Pembeli · ITS' : 'Penjual · ITS',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(color: semantic.textMuted),
                         ),
                       ),
                     ],
@@ -323,27 +454,27 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                         Row(
                           children: [
                             Text(
-                              isDonasi ? 'Gratis' : formatRupiah(conv.bookHarga),
-                              style: TextStyle(
-                                fontFamily: AppTheme.displayFont,
+                              isDonasi
+                                  ? 'Gratis'
+                                  : formatRupiah(conv.bookHarga),
+                              style: AppTheme.priceStyle(
+                                context,
                                 fontSize: 13.5,
-                                fontWeight: FontWeight.w700,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                                color: isDonasi
-                                    ? semantic.donation
-                                    : scheme.primary,
+                                isDonation: isDonasi,
                               ),
                             ),
                             const SizedBox(width: 8),
-                            Text(
-                              '· ${_bookStatus.label}',
-                              style: Theme.of(context).textTheme.labelSmall
-                                  ?.copyWith(
-                                    color: semantic.textMuted,
-                                    fontWeight: FontWeight.w500,
-                                  ),
+                            Flexible(
+                              child: Text(
+                                '· ${_bookStatus.label}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.labelSmall
+                                    ?.copyWith(
+                                      color: semantic.textMuted,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                              ),
                             ),
                           ],
                         ),
@@ -359,6 +490,22 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
               ),
             ),
           ),
+
+          if (!_isSeller &&
+              (_bookStatus == BookStatus.terjual ||
+                  _bookStatus == BookStatus.selesai))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: _showReviewDialog,
+                  icon: const Icon(Icons.star_rounded),
+                  label: const Text('Beri Rating Penjual'),
+                ),
+              ),
+            ),
+
           Expanded(
             child: StreamBuilder<List<ChatMessage>>(
               stream: widget.repository.watchMessages(conv.id),
@@ -379,11 +526,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                     child: Padding(
                       padding: const EdgeInsets.all(24),
                       child: Text(
-                        'Kirim pesan untuk menanyakan kondisi buku atau menyepakati lokasi serah terima di kampus ITS.',
+                        'Kirim pesan atau foto kondisi buku untuk menyepakati serah terima di kampus ITS.',
                         textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: semantic.textMuted,
-                        ),
+                        style: Theme.of(context).textTheme.bodyMedium
+                            ?.copyWith(color: semantic.textMuted),
                       ),
                     ),
                   );
@@ -407,7 +553,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                             borderRadius: BorderRadius.circular(14),
                           ),
                           child: Text(
-                            'Hari ini',
+                            formatDayLabel(messages.first.createdAt),
                             style: Theme.of(context).textTheme.labelSmall
                                 ?.copyWith(
                                   color: semantic.textMuted,
@@ -419,13 +565,16 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                     }
                     final msg = messages[idx - 1];
                     final isMine = msg.senderId == widget.profile.id;
-                    return Align(
+                    final showDayChip =
+                        idx >= 2 &&
+                        !isSameDay(messages[idx - 2].createdAt, msg.createdAt);
+                    final bubble = Align(
                       alignment: isMine
                           ? Alignment.centerRight
                           : Alignment.centerLeft,
                       child: Container(
                         margin: const EdgeInsets.only(bottom: 10),
-                        padding: const EdgeInsets.fromLTRB(14, 11, 14, 8),
+                        padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
                         constraints: BoxConstraints(
                           maxWidth: MediaQuery.sizeOf(context).width * 0.76,
                         ),
@@ -461,45 +610,122 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                                 ],
                         ),
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              msg.isi,
-                              style: Theme.of(context).textTheme.bodyMedium
-                                  ?.copyWith(
-                                    color: isMine
-                                        ? Colors.white
-                                        : scheme.onSurface,
-                                  ),
-                            ),
-                            const SizedBox(height: 5),
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  _formatClock(msg.createdAt),
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    color: isMine
-                                        ? const Color(0xFFBFD7F2)
-                                        : semantic.textMuted,
+                            if (msg.hasImage) ...[
+                              GestureDetector(
+                                onTap: () => _openImagePreview(msg.imageUrl!),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxHeight: 220,
+                                      minWidth: 160,
+                                    ),
+                                    child: Image.network(
+                                      msg.imageUrl!,
+                                      fit: BoxFit.cover,
+                                      loadingBuilder: (_, child, progress) {
+                                        if (progress == null) return child;
+                                        return Container(
+                                          height: 150,
+                                          width: 200,
+                                          color: semantic.subtleSurface,
+                                          alignment: Alignment.center,
+                                          child:
+                                              const CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                              ),
+                                        );
+                                      },
+                                      errorBuilder: (_, _, _) => Container(
+                                        height: 100,
+                                        width: 180,
+                                        color: semantic.subtleSurface,
+                                        alignment: Alignment.center,
+                                        child: Icon(
+                                          Icons.broken_image_outlined,
+                                          color: semantic.textMuted,
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
-                                if (isMine) ...[
-                                  const SizedBox(width: 4),
-                                  Icon(
-                                    msg.isRead
-                                        ? Icons.done_all_rounded
-                                        : Icons.check_rounded,
-                                    size: 13,
-                                    color: const Color(0xFFBFD7F2),
+                              ),
+                              if (msg.isi.isNotEmpty) const SizedBox(height: 8),
+                            ],
+                            if (msg.isi.isNotEmpty)
+                              Text(
+                                msg.isi,
+                                style: Theme.of(context).textTheme.bodyMedium
+                                    ?.copyWith(
+                                      color: isMine
+                                          ? Colors.white
+                                          : scheme.onSurface,
+                                    ),
+                              ),
+                            const SizedBox(height: 5),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    _formatClock(msg.createdAt),
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelSmall
+                                        ?.copyWith(
+                                          fontSize: 10.5,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                          color: isMine
+                                              ? const Color(0xFFBFD7F2)
+                                              : semantic.textMuted,
+                                        ),
                                   ),
+                                  if (isMine) ...[
+                                    const SizedBox(width: 4),
+                                    Icon(
+                                      msg.isRead
+                                          ? Icons.done_all_rounded
+                                          : Icons.check_rounded,
+                                      size: 13,
+                                      color: const Color(0xFFBFD7F2),
+                                    ),
+                                  ],
                                 ],
-                              ],
+                              ),
                             ),
                           ],
                         ),
                       ),
+                    );
+                    if (!showDayChip) return bubble;
+                    return Column(
+                      children: [
+                        Container(
+                          margin: const EdgeInsets.only(top: 4, bottom: 14),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: semantic.subtleSurface,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Text(
+                            formatDayLabel(msg.createdAt),
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  color: semantic.textMuted,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                          ),
+                        ),
+                        bubble,
+                      ],
                     );
                   },
                 );
@@ -517,8 +743,50 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (_pendingImageBytes != null) ...[
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Stack(
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Image.memory(
+                              _pendingImageBytes!,
+                              width: 76,
+                              height: 76,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                          Positioned(
+                            top: 4,
+                            right: 4,
+                            child: GestureDetector(
+                              onTap: _clearPendingImage,
+                              child: Container(
+                                padding: const EdgeInsets.all(3),
+                                decoration: const BoxDecoration(
+                                  color: Colors.black54,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  Icons.close_rounded,
+                                  size: 14,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                   SizedBox(
-                    height: 34,
+                    height:
+                        38 *
+                        MediaQuery.textScalerOf(context)
+                            .scale(1.0)
+                            .clamp(1.0, 1.4),
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
                       itemCount: _quickReplies.length,
@@ -530,10 +798,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                           padding: const EdgeInsets.symmetric(horizontal: 6),
                           label: Text(
                             reply,
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w400,
-                            ),
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  color: scheme.onSurface,
+                                  fontWeight: FontWeight.w500,
+                                ),
                           ),
                           onPressed: () {
                             HapticFeedback.selectionClick();
@@ -549,13 +818,32 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                   const SizedBox(height: 8),
                   Row(
                     children: [
+                      IconButton(
+                        tooltip: 'Lampirkan gambar',
+                        onPressed: _sending ? null : _showAttachmentOptions,
+                        style: IconButton.styleFrom(
+                          backgroundColor: semantic.subtleSurface,
+                          minimumSize: const Size(46, 46),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                        ),
+                        icon: Icon(
+                          Icons.image_outlined,
+                          color: semantic.navy,
+                          size: 22,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: TextField(
                           controller: _msgCtrl,
                           textInputAction: TextInputAction.send,
                           onSubmitted: (_) => _send(),
                           decoration: InputDecoration(
-                            hintText: 'Tulis pesan Anda...',
+                            hintText: _pendingImageBytes != null
+                                ? 'Tambah keterangan foto...'
+                                : 'Tulis pesan Anda...',
                             fillColor: semantic.subtleSurface,
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(24),
@@ -589,7 +877,16 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                             borderRadius: BorderRadius.circular(16),
                           ),
                         ),
-                        child: const Icon(Icons.send_rounded, size: 20),
+                        child: _sending
+                            ? SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: scheme.onPrimary,
+                                ),
+                              )
+                            : const Icon(Icons.send_rounded, size: 20),
                       ),
                     ],
                   ),

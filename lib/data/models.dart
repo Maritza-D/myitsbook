@@ -83,11 +83,7 @@ class UserProfile {
     );
   }
 
-  UserProfile copyWith({
-    String? nama,
-    String? jurusan,
-    String? telepon,
-  }) {
+  UserProfile copyWith({String? nama, String? jurusan, String? telepon}) {
     return UserProfile(
       id: id,
       nama: nama ?? this.nama,
@@ -174,7 +170,9 @@ class BookItem {
       kategori: (map['kategori'] ?? 'Buku Kuliah') as String,
       kondisi: (map['kondisi'] ?? 'Baik') as String,
       deskripsi: (map['deskripsi'] ?? '') as String,
-      jenisListing: ListingType.fromDb((map['jenis_listing'] ?? 'jual') as String),
+      jenisListing: ListingType.fromDb(
+        (map['jenis_listing'] ?? 'jual') as String,
+      ),
       harga: ((map['harga'] ?? 0) as num).toInt(),
       fotoUrl: (map['foto_url'] ?? '') as String,
       status: BookStatus.fromDb((map['status'] ?? 'tersedia') as String),
@@ -264,6 +262,7 @@ class ChatMessage {
     required this.isi,
     required this.isRead,
     required this.createdAt,
+    this.imageUrl,
   });
 
   final String id;
@@ -272,17 +271,19 @@ class ChatMessage {
   final String isi;
   final bool isRead;
   final DateTime createdAt;
+  final String? imageUrl;
+
+  bool get hasImage => imageUrl != null && imageUrl!.isNotEmpty;
 
   factory ChatMessage.fromMap(Map<String, dynamic> map) {
     return ChatMessage(
       id: map['id'] as String,
       conversationId: map['conversation_id'] as String,
       senderId: map['sender_id'] as String,
-      isi: (map['isi'] ?? '') as String,
-      isRead: (map['is_read'] ?? false) as bool,
-      createdAt:
-          DateTime.tryParse((map['created_at'] ?? '').toString()) ??
-          DateTime.now(),
+      isi: (map['isi'] as String?) ?? '',
+      isRead: (map['is_read'] as bool?) ?? false,
+      createdAt: DateTime.parse(map['created_at'] as String).toLocal(),
+      imageUrl: map['image_url'] as String?,
     );
   }
 }
@@ -324,10 +325,43 @@ class AppNotification {
   }
 }
 
-enum HistoryType {
-  transaction,
-  donation,
+// Model rating dan ulasan penjual
+class SellerReview {
+  const SellerReview({
+    required this.id,
+    required this.reviewerId,
+    required this.sellerId,
+    this.bookId,
+    required this.rating,
+    this.ulasan,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String reviewerId;
+  final String sellerId;
+  final String? bookId;
+  final int rating;
+  final String? ulasan;
+  final DateTime createdAt;
+
+  factory SellerReview.fromMap(Map<String, dynamic> map) {
+    return SellerReview(
+      id: map['id'] as String,
+      reviewerId: map['reviewer_id'] as String,
+      sellerId: map['seller_id'] as String,
+      bookId: map['book_id'] as String?,
+      rating: (map['rating'] as num).toInt(),
+      ulasan: map['ulasan'] as String?,
+      createdAt:
+          DateTime.tryParse((map['created_at'] ?? '').toString()) ??
+          DateTime.now(),
+    );
+  }
 }
+
+// Riwayat transaksi dan donasi
+enum HistoryType { transaction, donation }
 
 class HistoryItem {
   final String id;
@@ -336,10 +370,16 @@ class HistoryItem {
   final String category;
   final String coverUrl;
   final String otherUserName;
+  final String? otherUserId;
+  final String? conversationId;
   final String role;
   final int price;
   final HistoryType type;
   final String status;
+  final String paymentMethod;
+  final String handoverLocation;
+  final String? note;
+  final bool isIncoming;
   final DateTime createdAt;
 
   const HistoryItem({
@@ -349,10 +389,38 @@ class HistoryItem {
     required this.category,
     required this.coverUrl,
     required this.otherUserName,
+    this.otherUserId,
+    this.conversationId,
     required this.role,
     required this.price,
     required this.type,
     required this.status,
+    this.paymentMethod = 'COD',
+    this.handoverLocation = '',
+    this.note,
+    this.isIncoming = false,
     required this.createdAt,
   });
+
+  HistoryItem copyWith({String? status}) {
+    return HistoryItem(
+      id: id,
+      bookId: bookId,
+      bookTitle: bookTitle,
+      category: category,
+      coverUrl: coverUrl,
+      otherUserName: otherUserName,
+      otherUserId: otherUserId,
+      conversationId: conversationId,
+      role: role,
+      price: price,
+      type: type,
+      status: status ?? this.status,
+      paymentMethod: paymentMethod,
+      handoverLocation: handoverLocation,
+      note: note,
+      isIncoming: isIncoming,
+      createdAt: createdAt,
+    );
+  }
 }

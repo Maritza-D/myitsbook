@@ -10,19 +10,18 @@ Future<T?> showAppBottomSheet<T>({
   required WidgetBuilder builder,
   bool isScrollControlled = true,
 }) {
+  final maxHeight = MediaQuery.sizeOf(context).height * 0.9;
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: isScrollControlled,
     showDragHandle: true,
     useSafeArea: true,
+    constraints: BoxConstraints(maxWidth: 560, maxHeight: maxHeight),
     builder: (ctx) {
       final bottomInset = MediaQuery.viewInsetsOf(ctx).bottom;
       return Padding(
         padding: EdgeInsets.only(bottom: bottomInset),
-        child: SafeArea(
-          top: false,
-          child: builder(ctx),
-        ),
+        child: SafeArea(top: false, child: builder(ctx)),
       );
     },
   );
@@ -47,7 +46,7 @@ Future<bool> showConfirmBottomSheet({
           ? scheme.error.withValues(alpha: 0.12)
           : semantic.silverFrost;
 
-      return Padding(
+      return SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(22, 4, 22, 22),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -74,9 +73,8 @@ Future<bool> showConfirmBottomSheet({
             Text(
               message,
               textAlign: TextAlign.center,
-              style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
-                color: semantic.textMuted,
-              ),
+              style: Theme.of(ctx).textTheme.bodyMedium
+                  ?.copyWith(color: semantic.textMuted),
             ),
             const SizedBox(height: 22),
             FilledButton(
@@ -102,6 +100,67 @@ Future<bool> showConfirmBottomSheet({
   return result == true;
 }
 
+Future<BookStatus?> showBookStatusSheet({
+  required BuildContext context,
+  required String subtitle,
+  required BookStatus currentStatus,
+  required bool isDonation,
+}) {
+  final options = [
+    BookStatus.tersedia,
+    BookStatus.dalamProses,
+    isDonation ? BookStatus.selesai : BookStatus.terjual,
+  ];
+  return showAppBottomSheet<BookStatus>(
+    context: context,
+    builder: (ctx) {
+      final semantic = AppSemanticColors.of(ctx);
+      final scheme = Theme.of(ctx).colorScheme;
+      return SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(22, 4, 22, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Ubah Status Buku',
+              style: Theme.of(ctx).textTheme.headlineSmall,
+            ),
+            const SizedBox(height: 6),
+            Text(subtitle, style: Theme.of(ctx).textTheme.bodySmall),
+            const SizedBox(height: 16),
+            for (final status in options) ...[
+              ListTile(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: BorderSide(
+                    color: status == currentStatus
+                        ? scheme.primary
+                        : semantic.border,
+                    width: status == currentStatus ? 1.5 : 1,
+                  ),
+                ),
+                tileColor: status == currentStatus
+                    ? semantic.silverFrost
+                    : scheme.surface,
+                title: Text(
+                  status.label,
+                  style: Theme.of(ctx).textTheme.titleSmall,
+                ),
+                trailing: status == currentStatus
+                    ? Icon(Icons.check_circle_rounded, color: scheme.primary)
+                    : null,
+                onTap: () => Navigator.of(ctx).pop(status),
+              ),
+              const SizedBox(height: 10),
+            ],
+          ],
+        ),
+      );
+    },
+  );
+}
+
 Future<void> showBookCompletedBottomSheet({
   required BuildContext context,
   required BookItem book,
@@ -112,8 +171,7 @@ Future<void> showBookCompletedBottomSheet({
     context: context,
     builder: (ctx) {
       final semantic = AppSemanticColors.of(ctx);
-      final scheme = Theme.of(ctx).colorScheme;
-      return Padding(
+      return SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(22, 4, 22, 22),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -136,7 +194,7 @@ Future<void> showBookCompletedBottomSheet({
             ),
             const SizedBox(height: 16),
             Text(
-              isDonasi ? 'Donasi Buku Selesai!' : 'Buku Telah Terjual!',
+              isDonasi ? 'Donasi Buku Selesai' : 'Buku Telah Terjual',
               textAlign: TextAlign.center,
               style: Theme.of(ctx).textTheme.headlineSmall,
             ),
@@ -144,11 +202,10 @@ Future<void> showBookCompletedBottomSheet({
             Text(
               isDonasi
                   ? 'Terima kasih telah mendonasikan buku bagi sivitas akademika ITS.'
-                  : 'Selamat, status buku Anda telah diperbarui di katalog.',
+                  : 'Status buku Anda telah diperbarui di katalog MyITSBook.',
               textAlign: TextAlign.center,
-              style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
-                color: semantic.textMuted,
-              ),
+              style: Theme.of(ctx).textTheme.bodyMedium
+                  ?.copyWith(color: semantic.textMuted),
             ),
             const SizedBox(height: 18),
             Container(
@@ -168,6 +225,7 @@ Future<void> showBookCompletedBottomSheet({
                       child: BookCoverImage(
                         fotoUrl: book.fotoUrl,
                         title: book.judul,
+                        category: book.kategori,
                       ),
                     ),
                   ),
@@ -185,20 +243,16 @@ Future<void> showBookCompletedBottomSheet({
                         const SizedBox(height: 3),
                         Text(
                           book.isDonation ? 'Gratis' : formatRupiah(book.harga),
-                          style: TextStyle(
-                            fontFamily: AppTheme.displayFont,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13.5,
-                            color: book.isDonation
-                                ? semantic.donation
-                                : scheme.primary,
+                          style: AppTheme.priceStyle(
+                            ctx,
+                            fontSize: 14,
+                            isDonation: book.isDonation,
                           ),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           'Status: ${newStatus.label}',
-                          style: TextStyle(
-                            fontSize: 12,
+                          style: Theme.of(ctx).textTheme.labelMedium?.copyWith(
                             fontWeight: FontWeight.w600,
                             color: semantic.donation,
                           ),
@@ -345,34 +399,34 @@ class _FilterSheetBodyState extends State<_FilterSheetBody> {
               ),
               TextButton(
                 onPressed: _reset,
-                child: Text(
-                  'Reset',
-                  style: TextStyle(
-                    color: semantic.silverBlue,
-                    fontWeight: FontWeight.w600,
-                  ),
+                style: TextButton.styleFrom(
+                  foregroundColor: semantic.silverBlue,
                 ),
+                child: const Text('Reset'),
               ),
             ],
           ),
           const SizedBox(height: 14),
-          Text('Jenis Penawaran', style: Theme.of(context).textTheme.titleSmall),
+          Text(
+            'Jenis Penawaran',
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
           const SizedBox(height: 10),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
-              _PillChoice(
+              AppChoicePill(
                 label: 'Semua',
                 selected: _jenis == null,
                 onTap: () => setState(() => _jenis = null),
               ),
-              _PillChoice(
+              AppChoicePill(
                 label: 'Dijual',
                 selected: _jenis == ListingType.jual,
                 onTap: () => setState(() => _jenis = ListingType.jual),
               ),
-              _PillChoice(
+              AppChoicePill(
                 label: 'Donasi',
                 selected: _jenis == ListingType.donasi,
                 onTap: () => setState(() => _jenis = ListingType.donasi),
@@ -387,10 +441,11 @@ class _FilterSheetBodyState extends State<_FilterSheetBody> {
             runSpacing: 8,
             children: [
               for (final k in kBookConditions)
-                _PillChoice(
+                AppChoicePill(
                   label: k,
                   selected: _kondisi == k,
-                  onTap: () => setState(() => _kondisi = _kondisi == k ? null : k),
+                  onTap: () =>
+                      setState(() => _kondisi = _kondisi == k ? null : k),
                 ),
             ],
           ),
@@ -446,10 +501,7 @@ class _FilterSheetBodyState extends State<_FilterSheetBody> {
             ),
           ),
           const SizedBox(height: 18),
-          Text(
-            'Urutkan',
-            style: Theme.of(context).textTheme.titleSmall,
-          ),
+          Text('Urutkan', style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: 10),
           DropdownButtonFormField<BookSort>(
             initialValue: _sort,
@@ -498,45 +550,173 @@ class _FilterSheetBodyState extends State<_FilterSheetBody> {
   }
 }
 
-class _PillChoice extends StatelessWidget {
-  const _PillChoice({
+class AppChoicePill extends StatelessWidget {
+  const AppChoicePill({
+    super.key,
     required this.label,
     required this.selected,
     required this.onTap,
+    this.tonal = false,
   });
 
   final String label;
   final bool selected;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
+  final bool tonal;
 
   @override
   Widget build(BuildContext context) {
     final semantic = AppSemanticColors.of(context);
     final scheme = Theme.of(context).colorScheme;
+    final bg = !selected
+        ? scheme.surface
+        : (tonal ? semantic.silverFrost : scheme.primary);
+    final fg = !selected
+        ? semantic.textMuted
+        : (tonal ? scheme.primary : scheme.onPrimary);
+
     return Material(
-      color: selected ? scheme.primary : scheme.surface,
+      color: bg,
       shape: StadiumBorder(
         side: BorderSide(
           color: selected ? scheme.primary : semantic.border,
-          width: 1.2,
+          width: selected ? 1.3 : 1,
         ),
       ),
       child: InkWell(
         onTap: onTap,
         customBorder: const StadiumBorder(),
-        child: Container(
+        child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 40),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontFamily: AppTheme.bodyFont,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: selected ? scheme.onPrimary : semantic.textMuted,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                color: fg,
+              ),
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class AppSegmentOption<T> {
+  const AppSegmentOption({
+    required this.value,
+    required this.label,
+    this.icon,
+    this.activeColor,
+  });
+
+  final T value;
+  final String label;
+  final IconData? icon;
+  final Color? activeColor;
+}
+
+class AppSegmentedControl<T> extends StatelessWidget {
+  const AppSegmentedControl({
+    super.key,
+    required this.options,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final List<AppSegmentOption<T>> options;
+  final T selected;
+  final ValueChanged<T>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
+    final scheme = Theme.of(context).colorScheme;
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: semantic.subtleSurface,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          for (final opt in options)
+            Expanded(
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: onChanged == null
+                      ? null
+                      : () {
+                          HapticFeedback.selectionClick();
+                          onChanged!(opt.value);
+                        },
+                  borderRadius: BorderRadius.circular(12),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOutCubic,
+                    constraints: const BoxConstraints(minHeight: 42),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: selected == opt.value
+                          ? scheme.surface
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(12),
+                      boxShadow: selected == opt.value
+                          ? AppTheme.cardShadow(
+                              context,
+                              alpha: 0.07,
+                              blur: 8,
+                              offsetY: 2,
+                            )
+                          : null,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        if (opt.icon != null) ...[
+                          Icon(
+                            opt.icon,
+                            size: 16,
+                            color: selected == opt.value
+                                ? (opt.activeColor ?? scheme.primary)
+                                : semantic.textMuted,
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        Flexible(
+                          child: Text(
+                            opt.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.labelMedium
+                                ?.copyWith(
+                                  fontSize: 13,
+                                  fontWeight: selected == opt.value
+                                      ? FontWeight.w600
+                                      : FontWeight.w500,
+                                  color: selected == opt.value
+                                      ? (opt.activeColor ?? scheme.primary)
+                                      : semantic.textMuted,
+                                ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

@@ -6,6 +6,7 @@ import 'package:myitsbook/core/utils/formatters.dart';
 import 'package:myitsbook/core/widgets/app_bottom_sheet.dart';
 import 'package:myitsbook/core/widgets/app_logo.dart';
 import 'package:myitsbook/core/widgets/book_card.dart';
+import 'package:myitsbook/core/widgets/scroll_fade_in.dart';
 import 'package:myitsbook/core/widgets/state_views.dart';
 import 'package:myitsbook/data/models.dart';
 import 'package:myitsbook/data/repository.dart';
@@ -47,6 +48,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final _searchCtrl = TextEditingController();
+  final _scrolled = ValueNotifier<bool>(false);
   ListingType? _tabFilter;
   List<BookItem> _books = [];
   List<BookItem> _spotlight = [];
@@ -63,35 +65,35 @@ class _HomeScreenState extends State<HomeScreen> {
   void didUpdateWidget(covariant HomeScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.refreshTick != widget.refreshTick) {
-      _load();
+      _load(silent: _books.isNotEmpty);
     }
   }
 
   @override
   void dispose() {
     _searchCtrl.dispose();
+    _scrolled.dispose();
     super.dispose();
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
-      final results = await Future.wait([
-        widget.repository.fetchBooks(
-          BookFilter(jenisListing: _tabFilter, pageSize: 12),
-        ),
-        if (_spotlight.isEmpty || _tabFilter == null)
-          widget.repository.fetchBooks(const BookFilter(pageSize: 5)),
-      ]);
+      final fetched = await widget.repository.fetchBooks(
+        BookFilter(jenisListing: _tabFilter, pageSize: 12),
+      );
       if (!mounted) return;
       setState(() {
-        _books = results[0];
-        if (results.length > 1) {
-          _spotlight = results[1].where((b) => b.isAvailable).take(4).toList();
+        _books = fetched;
+        if (_tabFilter == null) {
+          _spotlight = fetched.where((b) => b.isAvailable).take(4).toList();
         }
+        _error = null;
         _loading = false;
       });
     } catch (e) {
@@ -129,7 +131,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
     );
-    _load();
+    if (mounted) _load(silent: true);
   }
 
   @override
@@ -137,292 +139,388 @@ class _HomeScreenState extends State<HomeScreen> {
     final semantic = AppSemanticColors.of(context);
     final scheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textScale = MediaQuery.textScalerOf(context)
+        .scale(1.0)
+        .clamp(1.0, 1.4);
+
+    final topPad = MediaQuery.paddingOf(context).top;
 
     return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: RefreshIndicator(
-          onRefresh: _load,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
-            children: [
-              Row(
-                children: [
-                  const AppHorizontalLogo(height: 31),
-                  const Spacer(),
-                  _HeaderActionButton(
-                    tooltip: 'Wishlist',
-                    icon: Icons.favorite_border_rounded,
-                    badgeCount: widget.wishlistIds.length,
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => WishlistScreen(
-                          repository: widget.repository,
-                          profile: widget.profile,
-                          wishlistIds: widget.wishlistIds,
-                          onToggleWishlist: widget.onToggleWishlist,
-                          onDataMutated: widget.onDataMutated,
+      body: RefreshIndicator(
+        edgeOffset: topPad + 62,
+        onRefresh: () => _load(silent: true),
+        child: NotificationListener<ScrollNotification>(
+          onNotification: (notification) {
+            if (notification.depth == 0) {
+              final next = notification.metrics.pixels > 8;
+              if (next != _scrolled.value) _scrolled.value = next;
+            }
+            return false;
+          },
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              ValueListenableBuilder<bool>(
+                valueListenable: _scrolled,
+                builder: (context, scrolled, _) {
+                  return SliverAppBar(
+                    pinned: true,
+                    automaticallyImplyLeading: false,
+                    toolbarHeight: 62,
+                    elevation: 0,
+                    scrolledUnderElevation: 0,
+                    surfaceTintColor: Colors.transparent,
+                    backgroundColor: scrolled
+                        ? scheme.surface
+                        : Theme.of(context).scaffoldBackgroundColor,
+                    systemOverlayStyle: isDark
+                        ? SystemUiOverlayStyle.light
+                        : SystemUiOverlayStyle.dark,
+                    titleSpacing: 18,
+                    title: const AppHorizontalLogo(height: 30),
+                    actions: [
+                      Center(
+                        child: _HeaderActionButton(
+                          tooltip: 'Wishlist',
+                          icon: Icons.favorite_border_rounded,
+                          badgeCount: widget.wishlistIds.length,
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => WishlistScreen(
+                                repository: widget.repository,
+                                profile: widget.profile,
+                                wishlistIds: widget.wishlistIds,
+                                onToggleWishlist: widget.onToggleWishlist,
+                                onDataMutated: widget.onDataMutated,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Center(
+                        child: _HeaderActionButton(
+                          tooltip: 'Notifikasi',
+                          icon: Icons.notifications_none_rounded,
+                          badgeCount: widget.unreadNotifCount,
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => NotificationsScreen(
+                                repository: widget.repository,
+                                profile: widget.profile,
+                                wishlistIds: widget.wishlistIds,
+                                onToggleWishlist: widget.onToggleWishlist,
+                                onDataMutated: widget.onDataMutated,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 18),
+                    ],
+                    bottom: PreferredSize(
+                      preferredSize: const Size.fromHeight(1),
+                      child: AnimatedOpacity(
+                        opacity: scrolled ? 1 : 0,
+                        duration: const Duration(milliseconds: 160),
+                        child: Divider(
+                          height: 1,
+                          thickness: 1,
+                          color: semantic.border,
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  _HeaderActionButton(
-                    tooltip: 'Notifikasi',
-                    icon: Icons.notifications_none_rounded,
-                    badgeCount: widget.unreadNotifCount,
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => NotificationsScreen(
-                          repository: widget.repository,
-                          profile: widget.profile,
-                          wishlistIds: widget.wishlistIds,
-                          onToggleWishlist: widget.onToggleWishlist,
-                          onDataMutated: widget.onDataMutated,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+                  );
+                },
               ),
-              const SizedBox(height: 16),
-              Text(
-                'Selamat datang, ${widget.profile.firstName}',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: semantic.textMuted,
-                  fontWeight: FontWeight.w400,
-                  fontSize: 13.5,
-                ),
-              ),
-              const SizedBox(height: 3),
-              Text.rich(
-                TextSpan(
-                  style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                    fontWeight: FontWeight.w400,
-                    letterSpacing: -0.65,
-                  ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
+                sliver: SliverList.list(
                   children: [
-                    const TextSpan(text: 'Temukan buku '),
-                    TextSpan(
-                      text: 'pilihan Anda.',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: semantic.silverBlue,
-                      ),
+                    Text(
+                      'Selamat datang, ${widget.profile.firstName}',
+                      style: Theme.of(context).textTheme.bodyMedium
+                          ?.copyWith(color: semantic.textMuted),
                     ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              Container(
-                decoration: BoxDecoration(
-                  color: scheme.surface,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: semantic.border),
-                  boxShadow: isDark
-                      ? null
-                      : [
-                          BoxShadow(
-                            color: const Color(0xFF0B2245)
-                                .withValues(alpha: 0.06),
-                            blurRadius: 18,
-                            offset: const Offset(0, 6),
+                    const SizedBox(height: 3),
+                    Text.rich(
+                      TextSpan(
+                        style: Theme.of(context).textTheme.displaySmall,
+                        children: [
+                          const TextSpan(text: 'Temukan buku '),
+                          TextSpan(
+                            text: 'pilihan Anda.',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: semantic.silverBlue,
+                            ),
                           ),
                         ],
-                ),
-                padding: const EdgeInsets.fromLTRB(4, 4, 6, 4),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _searchCtrl,
-                        textInputAction: TextInputAction.search,
-                        onSubmitted: (value) {
-                          widget.onSearchSubmit(value);
-                          _searchCtrl.clear();
-                        },
-                        decoration: const InputDecoration(
-                          hintText: 'Cari judul buku kuliah, kamus, atau novel...',
-                          prefixIcon: Icon(Icons.search_rounded),
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                          filled: false,
-                          contentPadding: EdgeInsets.symmetric(vertical: 12),
-                        ),
                       ),
                     ),
-                    Material(
-                      color: isDark ? scheme.primary : semantic.navy,
-                      borderRadius: BorderRadius.circular(13),
-                      child: InkWell(
-                        onTap: _openFilterSheet,
-                        borderRadius: BorderRadius.circular(13),
-                        child: SizedBox(
-                          width: 44,
-                          height: 44,
-                          child: Icon(
-                            Icons.tune_rounded,
-                            color: scheme.onPrimary,
-                            size: 20,
+                    const SizedBox(height: 16),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: scheme.surface,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: semantic.border),
+                        boxShadow: AppTheme.cardShadow(context, alpha: 0.055),
+                      ),
+                      padding: const EdgeInsets.fromLTRB(4, 3, 5, 3),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _searchCtrl,
+                              textInputAction: TextInputAction.search,
+                              onSubmitted: (value) {
+                                widget.onSearchSubmit(value);
+                                _searchCtrl.clear();
+                              },
+                              decoration: const InputDecoration(
+                                hintText:
+                                    'Cari judul buku, kamus, atau novel...',
+                                prefixIcon: Icon(Icons.search_rounded),
+                                border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
+                                filled: false,
+                                contentPadding: EdgeInsets.symmetric(
+                                  vertical: 14,
+                                ),
+                              ),
+                            ),
                           ),
+                          IconButton(
+                            tooltip: 'Filter & Urutkan',
+                            onPressed: _openFilterSheet,
+                            style: IconButton.styleFrom(
+                              backgroundColor: isDark
+                                  ? scheme.primary
+                                  : semantic.navy,
+                              foregroundColor: scheme.onPrimary,
+                              minimumSize: const Size(48, 48),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(13),
+                              ),
+                            ),
+                            icon: const Icon(Icons.tune_rounded, size: 20),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    ScrollFadeIn(
+                      delay: const Duration(milliseconds: 40),
+                      child: _DonationHeroBanner(
+                        onTap: widget.onDonateNowTap,
+                        semantic: semantic,
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    ScrollFadeIn(
+                      delay: const Duration(milliseconds: 70),
+                      child: Column(
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Kategori Buku',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleMedium,
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () => widget.onSearchSubmit(''),
+                                style: TextButton.styleFrom(
+                                  foregroundColor: semantic.silverBlue,
+                                ),
+                                child: const Text('Lihat Semua'),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              for (
+                                var i = 0;
+                                i < kBookCategories.length;
+                                i++
+                              ) ...[
+                                Expanded(
+                                  child: _CategoryTile(
+                                    category: kBookCategories[i],
+                                    onTap: () {
+                                      HapticFeedback.selectionClick();
+                                      widget.onCategoryTap(kBookCategories[i]);
+                                    },
+                                  ),
+                                ),
+                                if (i < kBookCategories.length - 1)
+                                  const SizedBox(width: 10),
+                              ],
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (_tabFilter == null && _spotlight.isNotEmpty) ...[
+                      const SizedBox(height: 24),
+                      ScrollFadeIn(
+                        child: Column(
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'Listing Terbaru',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium,
+                                  ),
+                                ),
+                                Text(
+                                  '${_spotlight.length} tersedia',
+                                  style: Theme.of(context).textTheme.labelMedium
+                                      ?.copyWith(color: semantic.silverBlue),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            SizedBox(
+                              height: 124 * textScale,
+                              child: ListView.separated(
+                                scrollDirection: Axis.horizontal,
+                                clipBehavior: Clip.none,
+                                itemCount: _spotlight.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(width: 12),
+                                itemBuilder: (_, idx) {
+                                  final book = _spotlight[idx];
+                                  return _SpotlightBookCard(
+                                    book: book,
+                                    onTap: () =>
+                                        _openDetail(book, heroPrefix: 'spot'),
+                                  );
+                                },
+                              ),
+                            ),
+                          ],
                         ),
                       ),
+                    ],
+                    const SizedBox(height: 24),
+                    ScrollFadeIn(
+                      child: Column(
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Rekomendasi Buku',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleMedium,
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Filter & Urutkan',
+                                onPressed: _openFilterSheet,
+                                style: IconButton.styleFrom(
+                                  backgroundColor: scheme.surface,
+                                  side: BorderSide(color: semantic.border),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                                icon: Icon(
+                                  Icons.swap_vert_rounded,
+                                  color: semantic.navy,
+                                  size: 20,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          AppSegmentedControl<ListingType?>(
+                            selected: _tabFilter,
+                            options: const [
+                              AppSegmentOption(value: null, label: 'Semua'),
+                              AppSegmentOption(
+                                value: ListingType.jual,
+                                label: 'Dijual',
+                              ),
+                              AppSegmentOption(
+                                value: ListingType.donasi,
+                                label: 'Donasi',
+                              ),
+                            ],
+                            onChanged: (val) {
+                              setState(() => _tabFilter = val);
+                              _load();
+                            },
+                          ),
+                        ],
+                      ),
                     ),
+                    const SizedBox(height: 14),
                   ],
                 ),
               ),
-              const SizedBox(height: 18),
-              _DonationHeroBanner(
-                onTap: widget.onDonateNowTap,
-                semantic: semantic,
-              ),
-              const SizedBox(height: 22),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Kategori Buku',
-                      style: Theme.of(context).textTheme.titleMedium,
+              if (_loading)
+                const SliverPadding(
+                  padding: EdgeInsets.fromLTRB(18, 0, 18, 28),
+                  sliver: SliverToBoxAdapter(
+                    child: BookGridSkeleton(itemCount: 4),
+                  ),
+                )
+              else if (_error != null)
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 28),
+                  sliver: SliverToBoxAdapter(
+                    child: ErrorRetryView(message: _error!, onRetry: _load),
+                  ),
+                )
+              else if (_books.isEmpty)
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 28),
+                  sliver: SliverToBoxAdapter(
+                    child: EmptyStateView(
+                      icon: Icons.menu_book_outlined,
+                      title: 'Belum ada buku tersedia',
+                      subtitle: 'Silakan pilih kategori penawaran lain atau tambahkan buku Anda.',
+                      actionLabel: 'Tampilkan Semua',
+                      onAction: () {
+                        setState(() => _tabFilter = null);
+                        _load();
+                      },
                     ),
                   ),
-                  TextButton(
-                    onPressed: () => widget.onSearchSubmit(''),
-                    style: TextButton.styleFrom(
-                      foregroundColor: semantic.silverBlue,
-                    ),
-                    child: const Text('Lihat Semua'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  for (var i = 0; i < kBookCategories.length; i++) ...[
-                    Expanded(
-                      child: _CategoryTile(
-                        category: kBookCategories[i],
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          widget.onCategoryTap(kBookCategories[i]);
-                        },
-                      ),
-                    ),
-                    if (i < kBookCategories.length - 1) const SizedBox(width: 10),
-                  ],
-                ],
-              ),
-              if (_tabFilter == null && _spotlight.isNotEmpty) ...[
-                const SizedBox(height: 22),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Listing Terbaru',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                    ),
-                    Text(
-                      '${_spotlight.length} tersedia',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: semantic.silverBlue,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  height: 112,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    clipBehavior: Clip.none,
-                    itemCount: _spotlight.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 12),
-                    itemBuilder: (_, idx) {
-                      final book = _spotlight[idx];
-                      return _SpotlightBookCard(
-                        book: book,
-                        onTap: () => _openDetail(book, heroPrefix: 'spot'),
+                )
+              else
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 28),
+                  sliver: SliverGrid.builder(
+                    itemCount: _books.length,
+                    gridDelegate: bookGridDelegate(context),
+                    itemBuilder: (_, index) {
+                      final book = _books[index];
+                      return ScrollFadeIn(
+                        key: ValueKey('home-${book.id}'),
+                        delay: Duration(milliseconds: (index % 2) * 75),
+                        child: BookCard(
+                          book: book,
+                          heroPrefix: 'home',
+                          isWishlisted: widget.wishlistIds.contains(book.id),
+                          onTap: () => _openDetail(book, heroPrefix: 'home'),
+                          onToggleWishlist: () =>
+                              widget.onToggleWishlist(book.id),
+                        ),
                       );
                     },
                   ),
-                ),
-              ],
-              const SizedBox(height: 22),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Rekomendasi Buku',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Filter & Urutkan',
-                    onPressed: _openFilterSheet,
-                    style: IconButton.styleFrom(
-                      backgroundColor: scheme.surface,
-                      side: BorderSide(color: semantic.border),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    icon: Icon(
-                      Icons.swap_vert_rounded,
-                      color: semantic.navy,
-                      size: 20,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              _ListingSegmentedTabs(
-                selected: _tabFilter,
-                onChanged: (val) {
-                  HapticFeedback.selectionClick();
-                  setState(() => _tabFilter = val);
-                  _load();
-                },
-              ),
-              const SizedBox(height: 14),
-              if (_loading)
-                const BookGridSkeleton(itemCount: 4)
-              else if (_error != null)
-                ErrorRetryView(message: _error!, onRetry: _load)
-              else if (_books.isEmpty)
-                EmptyStateView(
-                  icon: Icons.menu_book_outlined,
-                  title: 'Belum ada buku tersedia',
-                  subtitle:
-                      'Silakan pilih kategori penawaran lain atau tambahkan buku Anda.',
-                  actionLabel: 'Tampilkan Semua',
-                  onAction: () {
-                    setState(() => _tabFilter = null);
-                    _load();
-                  },
-                )
-              else
-                GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: _books.length,
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    crossAxisSpacing: 12,
-                    mainAxisSpacing: 12,
-                    childAspectRatio: 0.61,
-                  ),
-                  itemBuilder: (_, index) {
-                    final book = _books[index];
-                    return BookCard(
-                      book: book,
-                      heroPrefix: 'home',
-                      isWishlisted: widget.wishlistIds.contains(book.id),
-                      onTap: () => _openDetail(book, heroPrefix: 'home'),
-                      onToggleWishlist: () => widget.onToggleWishlist(book.id),
-                    );
-                  },
                 ),
             ],
           ),
@@ -442,23 +540,14 @@ class _SpotlightBookCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final semantic = AppSemanticColors.of(context);
     final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Container(
-      width: 248,
+      width: 256,
       decoration: BoxDecoration(
         color: scheme.surface,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: semantic.border),
-        boxShadow: isDark
-            ? null
-            : [
-                BoxShadow(
-                  color: const Color(0xFF0B2245).withValues(alpha: 0.05),
-                  blurRadius: 14,
-                  offset: const Offset(0, 5),
-                ),
-              ],
+        boxShadow: AppTheme.cardShadow(context),
       ),
       clipBehavior: Clip.antiAlias,
       child: Material(
@@ -470,7 +559,7 @@ class _SpotlightBookCard extends StatelessWidget {
             child: Row(
               children: [
                 SizedBox(
-                  width: 72,
+                  width: 74,
                   height: double.infinity,
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(12),
@@ -480,18 +569,19 @@ class _SpotlightBookCard extends StatelessWidget {
                         fotoUrl: book.fotoUrl,
                         title: book.judul,
                         category: book.kategori,
+                        compact: true,
                       ),
                     ),
                   ),
                 ),
-                const SizedBox(width: 11),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 6.5,
+                          horizontal: 7,
                           vertical: 2,
                         ),
                         decoration: BoxDecoration(
@@ -502,52 +592,47 @@ class _SpotlightBookCard extends StatelessWidget {
                         ),
                         child: Text(
                           book.isDonation ? 'Donasi' : book.kondisi,
-                          style: TextStyle(
-                            fontFamily: AppTheme.bodyFont,
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w600,
-                            color: book.isDonation
-                                ? semantic.donation
-                                : semantic.silverBlue,
-                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: book.isDonation
+                                    ? semantic.donation
+                                    : semantic.silverBlue,
+                              ),
                         ),
                       ),
-                      const SizedBox(height: 5),
+                      const SizedBox(height: 6),
                       Text(
                         book.judul,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: AppTheme.bodyFont,
-                          fontSize: 12.5,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           fontWeight: FontWeight.w500,
                           height: 1.25,
-                          color: scheme.onSurface,
                         ),
                       ),
                       const Spacer(),
                       Row(
                         children: [
-                          Text(
-                            book.isDonation
-                                ? 'Gratis'
-                                : formatRupiah(book.harga),
-                            style: TextStyle(
-                              fontFamily: AppTheme.displayFont,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                              color: book.isDonation
-                                  ? semantic.donation
-                                  : scheme.primary,
+                          Expanded(
+                            child: Text(
+                              book.isDonation
+                                  ? 'Gratis'
+                                  : formatRupiah(book.harga),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTheme.priceStyle(
+                                context,
+                                fontSize: 14,
+                                isDonation: book.isDonation,
+                              ),
                             ),
                           ),
-                          const Spacer(),
                           Icon(
                             Icons.arrow_forward_ios_rounded,
-                            size: 11,
+                            size: 12,
                             color: semantic.textMuted,
                           ),
                         ],
@@ -588,7 +673,6 @@ class _HeaderActionButton extends StatelessWidget {
         backgroundColor: scheme.surface,
         side: BorderSide(color: semantic.border),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        minimumSize: const Size(46, 46),
       ),
       icon: Badge(
         isLabelVisible: badgeCount > 0,
@@ -601,10 +685,7 @@ class _HeaderActionButton extends StatelessWidget {
 }
 
 class _DonationHeroBanner extends StatelessWidget {
-  const _DonationHeroBanner({
-    required this.onTap,
-    required this.semantic,
-  });
+  const _DonationHeroBanner({required this.onTap, required this.semantic});
 
   final VoidCallback onTap;
   final AppSemanticColors semantic;
@@ -616,38 +697,37 @@ class _DonationHeroBanner extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [semantic.navyDeep, semantic.navy, semantic.navyMid],
+          colors: semantic.heroGradient,
           stops: const [0.0, 0.55, 1.0],
         ),
         borderRadius: BorderRadius.circular(24),
         border: Border.all(
-          color: semantic.silverGlow.withValues(alpha: 0.25),
+          color: semantic.silverGlow.withValues(alpha: 0.24),
           width: 1,
         ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF07162E).withValues(alpha: 0.26),
-            blurRadius: 22,
-            offset: const Offset(0, 10),
+            color: const Color(0xFF07162E).withValues(alpha: 0.22),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
           ),
         ],
       ),
       clipBehavior: Clip.antiAlias,
       child: Stack(
         children: [
-          // Soft moonlight silver-blue radial aura behind stacked books
           Positioned(
             right: -24,
             top: -28,
             child: IgnorePointer(
               child: Container(
-                width: 168,
-                height: 168,
+                width: 164,
+                height: 164,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: RadialGradient(
                     colors: [
-                      const Color(0xFF8AB8E8).withValues(alpha: 0.30),
+                      const Color(0xFF8AB8E8).withValues(alpha: 0.28),
                       Colors.transparent,
                     ],
                   ),
@@ -655,7 +735,6 @@ class _DonationHeroBanner extends StatelessWidget {
               ),
             ),
           ),
-          // 3D layered tilted book spines
           Positioned(
             right: -12,
             bottom: -18,
@@ -691,46 +770,43 @@ class _DonationHeroBanner extends StatelessWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 20, 120, 20),
+            padding: EdgeInsets.fromLTRB(
+              20,
+              20,
+              MediaQuery.sizeOf(context).width < 380 ? 96 : 124,
+              20,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   'Satu buku, sejuta cerita.',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: -0.3,
-                    height: 1.25,
-                  ),
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(color: Colors.white),
                 ),
                 const SizedBox(height: 6),
                 Text(
                   'Donasikan buku kuliah layak pakai Anda untuk sivitas akademika ITS.',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: const Color(0xFFD2E4F8),
-                    fontWeight: FontWeight.w400,
-                    height: 1.44,
-                  ),
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: const Color(0xFFD6E6F9)),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
                 FilledButton.icon(
                   onPressed: onTap,
                   style: FilledButton.styleFrom(
                     backgroundColor: Colors.white,
                     foregroundColor: const Color(0xFF0B2245),
-                    minimumSize: const Size(48, 40),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    minimumSize: const Size(48, 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
                     shape: const StadiumBorder(),
-                    textStyle: const TextStyle(
-                      fontFamily: AppTheme.bodyFont,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
                   ),
                   iconAlignment: IconAlignment.end,
-                  icon: const Icon(Icons.arrow_forward_rounded, size: 16),
-                  label: const Text('Mulai Donasi'),
+                  icon: const Icon(Icons.arrow_forward_rounded, size: 17),
+                  label: const Text(
+                    'Mulai Donasi',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ],
             ),
@@ -764,7 +840,7 @@ class _HeroBookSpine extends StatelessWidget {
         borderRadius: BorderRadius.circular(9),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.22),
+            color: Colors.black.withValues(alpha: 0.2),
             blurRadius: 10,
             offset: const Offset(-2, 4),
           ),
@@ -796,7 +872,7 @@ class _CategoryTile extends StatelessWidget {
 
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(18),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Column(
@@ -805,27 +881,21 @@ class _CategoryTile extends StatelessWidget {
               width: 58,
               height: 58,
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [style.bg, style.bgEnd],
-                ),
+                color: style.bg,
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(
-                  color: style.fg.withValues(alpha: isDark ? 0.28 : 0.16),
+                  color: style.fg.withValues(alpha: isDark ? 0.24 : 0.14),
                 ),
               ),
-              child: Icon(style.icon, color: style.fg, size: 25),
+              child: Icon(style.icon, color: style.fg, size: 24),
             ),
             const SizedBox(height: 7),
             Text(
               category == 'Buku Kuliah' ? 'Buku' : category,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                color: semantic.navy,
-                fontWeight: FontWeight.w500,
-              ),
+              style: Theme.of(context).textTheme.labelMedium
+                  ?.copyWith(color: semantic.navy),
             ),
           ],
         ),
@@ -833,113 +903,32 @@ class _CategoryTile extends StatelessWidget {
     );
   }
 
-  ({IconData icon, Color bg, Color bgEnd, Color fg}) _styleFor(
-    String cat,
-    bool isDark,
-  ) {
+  ({IconData icon, Color bg, Color fg}) _styleFor(String cat, bool isDark) {
     switch (cat) {
       case 'Buku Kuliah':
         return (
           icon: Icons.school_outlined,
-          bg: isDark ? const Color(0xFF183158) : const Color(0xFFEAF2FC),
-          bgEnd: isDark ? const Color(0xFF112340) : const Color(0xFFDCEAF9),
+          bg: isDark ? const Color(0xFF15294A) : const Color(0xFFEAF2FC),
           fg: isDark ? const Color(0xFF8AB8E8) : const Color(0xFF0B2245),
         );
       case 'Kamus':
         return (
           icon: Icons.translate_rounded,
-          bg: isDark ? const Color(0xFF332815) : const Color(0xFFFEF6E4),
-          bgEnd: isDark ? const Color(0xFF241C0E) : const Color(0xFFFCEBC7),
-          fg: isDark ? const Color(0xFFF5C469) : const Color(0xFFB4690E),
+          bg: isDark ? const Color(0xFF132D3F) : const Color(0xFFE7F3F8),
+          fg: isDark ? const Color(0xFF7CC4E0) : const Color(0xFF1C5C7D),
         );
       case 'Novel':
         return (
           icon: Icons.auto_stories_outlined,
-          bg: isDark ? const Color(0xFF291F3D) : const Color(0xFFF4EFFD),
-          bgEnd: isDark ? const Color(0xFF1D162C) : const Color(0xFFE8DFFA),
-          fg: isDark ? const Color(0xFFC4A7F2) : const Color(0xFF6B3FA0),
+          bg: isDark ? const Color(0xFF1A2546) : const Color(0xFFEDF0FA),
+          fg: isDark ? const Color(0xFFA2B6EC) : const Color(0xFF364B8A),
         );
       default:
         return (
           icon: Icons.collections_bookmark_outlined,
-          bg: isDark ? const Color(0xFF3A1E28) : const Color(0xFFFDEEF2),
-          bgEnd: isDark ? const Color(0xFF28141B) : const Color(0xFFFADCE4),
-          fg: isDark ? const Color(0xFFF29CB3) : const Color(0xFFBE3455),
+          bg: isDark ? const Color(0xFF132E27) : const Color(0xFFE7F5EF),
+          fg: isDark ? const Color(0xFF6ED3A5) : const Color(0xFF1B6B4A),
         );
     }
-  }
-}
-
-class _ListingSegmentedTabs extends StatelessWidget {
-  const _ListingSegmentedTabs({
-    required this.selected,
-    required this.onChanged,
-  });
-
-  final ListingType? selected;
-  final ValueChanged<ListingType?> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final semantic = AppSemanticColors.of(context);
-    final scheme = Theme.of(context).colorScheme;
-    final items = <(ListingType?, String)>[
-      (null, 'Semua'),
-      (ListingType.jual, 'Dijual'),
-      (ListingType.donasi, 'Donasi'),
-    ];
-
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: semantic.subtleSurface,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          for (final item in items)
-            Expanded(
-              child: GestureDetector(
-                onTap: () => onChanged(item.$1),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  curve: Curves.easeOutCubic,
-                  padding: const EdgeInsets.symmetric(vertical: 11),
-                  decoration: BoxDecoration(
-                    color: selected == item.$1
-                        ? scheme.surface
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: selected == item.$1
-                        ? [
-                            BoxShadow(
-                              color: const Color(0xFF0B2245)
-                                  .withValues(alpha: 0.08),
-                              blurRadius: 8,
-                              offset: const Offset(0, 2),
-                            ),
-                          ]
-                        : null,
-                  ),
-                  child: Text(
-                    item.$2,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: AppTheme.bodyFont,
-                      fontSize: 13,
-                      fontWeight: selected == item.$1
-                          ? FontWeight.w600
-                          : FontWeight.w400,
-                      color: selected == item.$1
-                          ? scheme.primary
-                          : semantic.textMuted,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
   }
 }

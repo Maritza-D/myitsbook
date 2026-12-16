@@ -7,12 +7,12 @@ import 'package:myitsbook/core/widgets/app_bottom_sheet.dart';
 import 'package:myitsbook/core/widgets/scroll_fade_in.dart';
 import 'package:myitsbook/data/models.dart';
 import 'package:myitsbook/data/repository.dart';
-import 'package:myitsbook/features/help/help_center_screen.dart';
-import 'package:myitsbook/features/history/riwayat_screen.dart';
 import 'package:myitsbook/features/profile/my_books_screen.dart';
 import 'package:myitsbook/features/profile/wishlist_screen.dart';
-import 'package:myitsbook/features/seller/kelola_pesanan_screen.dart';
 import 'package:myitsbook/features/seller/stok_buku_screen.dart';
+import 'package:myitsbook/features/help/help_center_screen.dart';
+import 'package:myitsbook/features/history/riwayat_screen.dart';
+import 'package:myitsbook/features/history/aktivitas_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
@@ -49,6 +49,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void initState() {
     super.initState();
+    _loadStats();
+  }
+
+    Future<void> _openAktivitas(int tab) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => AktivitasScreen(
+          repository: widget.repository,
+          profile: widget.profile,
+          wishlistIds: widget.wishlistIds,
+          onToggleWishlist: widget.onToggleWishlist,
+          onDataMutated: widget.onDataMutated,
+          initialTabIndex: tab,
+        ),
+      ),
+    );
     _loadStats();
   }
 
@@ -623,159 +639,147 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   const SizedBox(height: 14),
 
-                  // PUSAT PENJUAL & AKTIVITAS
-                  ScrollFadeIn(
-                    child: Card(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.storefront_rounded,
-                                  color: semantic.navy,
-                                ),
-                                const SizedBox(width: 10),
-                                Text(
-                                  'Pusat Penjual',
-                                  style: Theme.of(context).textTheme.titleMedium,
-                                ),
-                              ],
-                            ),
-                          ),
-                          ListTile(
-                            leading: _ProfileIconBox(
-                              icon: Icons.menu_book_rounded,
-                              semantic: semantic,
-                            ),
-                            title: Text(
-                              'Daftar Buku Saya',
-                              style: Theme.of(context).textTheme.titleSmall,
-                            ),
-                            subtitle: Text(
-                              'Tambah, edit, dan hapus buku',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                            trailing: Icon(
-                              Icons.chevron_right_rounded,
-                              color: semantic.textMuted,
-                            ),
-                            onTap: () async {
-                              await Navigator.of(context).push<void>(
-                                MaterialPageRoute(
-                                  builder: (_) => MyBooksScreen(
-                                    repository: widget.repository,
-                                    profile: profile,
-                                    wishlistIds: widget.wishlistIds,
-                                    onToggleWishlist: widget.onToggleWishlist,
-                                    onDataMutated: widget.onDataMutated,
-                                  ),
-                                ),
-                              );
-                              if (mounted) await _loadStats();
-                            },
-                          ),
-                          Divider(
-                            height: 1,
-                            indent: 70,
-                            color: semantic.border,
-                          ),
-                          ListTile(
-                            leading: _ProfileIconBox(
-                              icon: Icons.inventory_2_outlined,
-                              semantic: semantic,
-                            ),
-                            title: Text(
-                              'Kelola Stok',
-                              style: Theme.of(context).textTheme.titleSmall,
-                            ),
-                            subtitle: Text(
-                              'Atur jumlah persediaan buku',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                            trailing: Icon(
-                              Icons.chevron_right_rounded,
-                              color: semantic.textMuted,
-                            ),
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => StokBukuScreen(
-                                  repository: widget.repository,
-                                  onDataMutated: widget.onDataMutated,
-                                ),
-                              ),
-                            ),
-                          ),
-                          Divider(
-                            height: 1,
-                            indent: 70,
-                            color: semantic.border,
-                          ),
-                          ListTile(
-                            leading: _ProfileIconBox(
-                              icon: Icons.receipt_long_outlined,
-                              semantic: semantic,
-                            ),
-                            title: Text(
-                              'Pesanan Masuk',
-                              style: Theme.of(context).textTheme.titleSmall,
-                            ),
-                            subtitle: Text(
-                              'Lihat dan kelola pesanan pembeli',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                            trailing: Icon(
-                              Icons.chevron_right_rounded,
-                              color: semantic.textMuted,
-                            ),
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => KelolaPesananScreen(
-                                  repository: widget.repository,
-                                ),
-                              ),
-                            ),
-                          ),
-                          Divider(
-                            height: 1,
-                            indent: 70,
-                            color: semantic.border,
-                          ),
-                          ListTile(
-                            leading: _ProfileIconBox(
-                              icon: Icons.history_rounded,
-                              semantic: semantic,
-                            ),
-                            title: Text(
-                              'Riwayat Dijual & Donasi',
-                              style: Theme.of(context).textTheme.titleSmall,
-                            ),
-                            subtitle: Text(
-                              'Lihat riwaya buku yang sudah terjual dan didonasikan',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                            trailing: Icon(
-                              Icons.chevron_right_rounded,
-                              color: semantic.textMuted,
-                            ),
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => RiwayatScreen(
-                                  repository: widget.repository,
-                                  profile: profile,
-                                  wishlistIds: widget.wishlistIds,
-                                  onToggleWishlist: widget.onToggleWishlist,
-                                  onDataMutated: widget.onDataMutated,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+// PUSAT PENJUAL
+Card(
+  child: Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+        child: Row(
+          children: [
+            Icon(
+              Icons.storefront_rounded,
+              color: semantic.navy,
+            ),
+            const SizedBox(width: 10),
+            Text(
+              'Pusat Penjual',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ],
+        ),
+      ),
+
+      ListTile(
+        leading: _ProfileIconBox(
+          icon: Icons.menu_book_rounded,
+          semantic: semantic,
+        ),
+        title: Text(
+          'Daftar Buku Saya',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        subtitle: Text(
+          'Tambah, edit, dan hapus buku',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        trailing: Icon(
+          Icons.chevron_right_rounded,
+          color: semantic.textMuted,
+        ),
+        onTap: () async {
+          await Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) => MyBooksScreen(
+                repository: widget.repository,
+                profile: profile,
+                wishlistIds: widget.wishlistIds,
+                onToggleWishlist: widget.onToggleWishlist,
+                onDataMutated: widget.onDataMutated,
+              ),
+            ),
+          );
+          _loadStats();
+        },
+      ),
+
+      Divider(height: 1, indent: 70, color: semantic.border),
+
+      ListTile(
+        leading: _ProfileIconBox(
+          icon: Icons.inventory_2_outlined,
+          semantic: semantic,
+        ),
+        title: Text(
+          'Kelola Stok',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        subtitle: Text(
+          'Atur jumlah persediaan buku',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        trailing: Icon(
+          Icons.chevron_right_rounded,
+          color: semantic.textMuted,
+        ),
+        onTap: () {
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => StokBukuScreen(
+                repository: widget.repository,
+                onDataMutated: widget.onDataMutated,
+              ),
+            ),
+          );
+        },
+      ),
+
+      Divider(height: 1, indent: 70, color: semantic.border),
+
+      ListTile(
+        leading: _ProfileIconBox(
+          icon: Icons.receipt_long_outlined,
+          semantic: semantic,
+        ),
+        title: Text(
+          'Pesanan Masuk',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        subtitle: Text(
+          'Lihat dan kelola pesanan pembeli',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        trailing: Icon(
+          Icons.chevron_right_rounded,
+          color: semantic.textMuted,
+        ),
+        onTap: () => _openAktivitas(3),
+      ),
+      Divider(height: 1, indent: 70, color: semantic.border),
+
+      ListTile(
+        leading: _ProfileIconBox(
+          icon: Icons.history_rounded,
+          semantic: semantic,
+        ),
+        title: Text(
+          'Riwayat Jual & Donasi',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        subtitle: Text(
+          'Lihat riwayat buku yang sudah terjual dan didonasikan',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        trailing: Icon(
+          Icons.chevron_right_rounded,
+          color: semantic.textMuted,
+        ),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => RiwayatScreen(
+              repository: widget.repository,
+              profile: widget.profile,
+              wishlistIds: widget.wishlistIds,
+              onToggleWishlist: widget.onToggleWishlist,
+              onDataMutated: widget.onDataMutated,
+            ),
+          ),
+        ),
+      ),
+    ],
+  ),
+),
 
                   const SizedBox(height: 14),
 

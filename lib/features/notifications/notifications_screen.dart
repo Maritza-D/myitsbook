@@ -43,7 +43,7 @@ class NotificationsScreen extends StatelessWidget {
       );
       return;
     }
-    if (notif.tipe == 'pesan') {
+    if (notif.tipe == 'pesan' || notif.tipe == 'pengajuan') {
       final list = await repository.watchConversations().first;
       final match = list.where((c) => c.id == notif.refId).toList();
       if (match.isNotEmpty && context.mounted) {
@@ -88,8 +88,7 @@ class NotificationsScreen extends StatelessWidget {
             return const EmptyStateView(
               icon: Icons.notifications_none_rounded,
               title: 'Belum ada notifikasi',
-              subtitle:
-                  'Pesan masuk dan pembaruan status buku yang Anda ikuti akan tampil di sini.',
+              subtitle: 'Pesan masuk dan pembaruan status buku yang Anda ikuti akan tampil di sini.',
             );
           }
 
@@ -100,6 +99,8 @@ class NotificationsScreen extends StatelessWidget {
             itemBuilder: (context, idx) {
               final notif = items[idx];
               final isMsg = notif.tipe == 'pesan';
+              final isRequest = notif.tipe == 'pengajuan';
+              final useNavyStyle = isMsg || isRequest;
               return Material(
                 color: notif.isRead
                     ? Theme.of(context).colorScheme.surface
@@ -120,16 +121,20 @@ class NotificationsScreen extends StatelessWidget {
                           width: 44,
                           height: 44,
                           decoration: BoxDecoration(
-                            color: isMsg
+                            color: useNavyStyle
                                 ? semantic.silverFrost
                                 : semantic.donationContainer,
                             borderRadius: BorderRadius.circular(14),
                           ),
                           child: Icon(
-                            isMsg
-                                ? Icons.chat_bubble_outline_rounded
-                                : Icons.sync_alt_rounded,
-                            color: isMsg ? semantic.navy : semantic.donation,
+                            isRequest
+                                ? Icons.shopping_bag_outlined
+                                : (isMsg
+                                      ? Icons.chat_bubble_outline_rounded
+                                      : Icons.sync_alt_rounded),
+                            color: useNavyStyle
+                                ? semantic.navy
+                                : semantic.donation,
                             size: 21,
                           ),
                         ),
