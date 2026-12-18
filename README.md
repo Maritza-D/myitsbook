@@ -1,4 +1,4 @@
-# SholatYuk! (Kelompok 7 - Kelas D)
+# myitsbook (Kelompok 5 - Kelas D)
 
 ## Anggota Kelompok
 
